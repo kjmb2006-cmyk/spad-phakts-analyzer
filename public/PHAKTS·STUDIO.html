@@ -1112,10 +1112,10 @@
             <th class="center" style="width:4%">#</th>
             <th style="width:22%" data-i18n="th_libelle">Libellé</th>
             <th style="width:22%" data-i18n="th_pf_question">PF/Question (Code PHAKTS)</th>
-            <th style="width:18%" data-i18n="th_pf_modalites">PF/Modalités</th>
-            <th style="width:17%">Skip Logic</th>
+            <th style="width:16%" data-i18n="th_pf_modalites">PF/Modalités</th>
+            <th style="width:14%">Skip Logic</th>
             <th class="center" style="width:8%" data-i18n="th_type">Type</th>
-            <th class="center" style="width:8%" data-i18n="th_actions">Actions</th>
+            <th class="center" style="width:14%" data-i18n="th_actions">Actions</th>
           </tr>
         </thead>
         <tbody id="resultsBody"></tbody>
@@ -3356,6 +3356,8 @@ function renderTable() {
           <span class="type-tag" style="background:${tag.bg};color:${tag.fg};border:1px solid ${tag.fg}44">${tag.label}</span>
         </td>
         <td class="td-actions">
+          <button class="btn-icon" onclick="moveRow(${i},-1)" title="${esc(tr18('btn_move_up', null, 'Monter'))}" ${i === 0 ? 'disabled style="opacity:.3;cursor:default"' : ''}>▲</button>
+          <button class="btn-icon" onclick="moveRow(${i},1)" title="${esc(tr18('btn_move_down', null, 'Descendre'))}" ${i === results.length - 1 ? 'disabled style="opacity:.3;cursor:default"' : ''}>▼</button>
           <button class="btn-icon btn-edit" onclick="startEdit(${i})" title="${esc(tr18('btn_modify', null, 'Modifier'))}">✎</button>
           <button class="btn-icon btn-delete" onclick="deleteRow(${i})" title="${esc(tr18('btn_delete', null, 'Supprimer'))}">✕</button>
         </td>`;
@@ -3496,6 +3498,23 @@ function deleteRow(i) {
   persistResults();
 }
 
+/** Déplace la ligne i d'un cran (delta = -1 monter, +1 descendre). */
+function moveRow(i, delta) {
+  const j = i + delta;
+  if (j < 0 || j >= results.length) return;
+  [results[i], results[j]] = [results[j], results[i]];
+  // learnedSet garde des indices de position, pas des identités de ligne :
+  // on échange l'appartenance de i et j pour que le marquage « mémorisé »
+  // suive le bon contenu après la permutation.
+  const wasI = learnedSet.has(i), wasJ = learnedSet.has(j);
+  learnedSet.delete(i); learnedSet.delete(j);
+  if (wasJ) learnedSet.add(i);
+  if (wasI) learnedSet.add(j);
+  editingIdx = -1;
+  renderTable();
+  persistResults();
+}
+
 /**
  * Bouton manuel : relance la détection de Skip Logic sur la table actuelle.
  * Affiche un compteur du nombre de règles ajoutées.
@@ -3505,11 +3524,16 @@ function autoDetectSkipLogic() {
     showStatus('Aucune codification à analyser.', 'warning');
     return;
   }
-  const added = inferSkipRulesInPlace(results);
+  const { added, unresolvedParen } = inferSkipRulesInPlace(results);
   renderTable();
   persistResults();
+  const paren = unresolvedParen && unresolvedParen.length
+    ? ` · ${unresolvedParen.length} condition(s) entre parenthèses repérée(s) mais non résolue(s) automatiquement (ligne${unresolvedParen.length > 1 ? 's' : ''} ${unresolvedParen.join(', ')} — à compléter à la main)`
+    : '';
   if (added) {
-    showStatus(`✓ ${added} règle(s) Skip Logic détectée(s) et ajoutée(s)`, 'success');
+    showStatus(`✓ ${added} règle(s) Skip Logic détectée(s) et ajoutée(s)${paren}`, 'success');
+  } else if (paren) {
+    showStatus(`Aucune règle ajoutée automatiquement${paren}`, 'warning');
   } else {
     showStatus("Aucune nouvelle Skip Logic détectée (libellés sans « Si oui / Si non / Si autre / En cas de »).", 'info');
   }
@@ -4986,8 +5010,9 @@ function codifyOffline(questionsText) {
  * Renvoie le nombre de règles ajoutées.
  */
 function inferSkipRulesInPlace(items) {
-  if (!Array.isArray(items) || !items.length) return 0;
+  if (!Array.isArray(items) || !items.length) return { added: 0, unresolvedParen: [] };
   let added = 0;
+  const unresolvedParen = [];
   const DEBUG = (typeof window !== 'undefined' && window.PHAKTS_SKIP_DEBUG);
 
   const isBool = (it) => it && /__B(?![a-z])/i.test(String(it.pf_question || ''));
@@ -5020,7 +5045,18 @@ function inferSkipRulesInPlace(items) {
     const it = items[i];
     if (!it || (it.pf_skip && it.pf_skip.trim())) continue;  // déjà rempli, on respecte
     const lib = String(it.libelle || '');
-    const n = norm(lib);
+    // Les libellés PHAKTS réels sont numérotés ("A1.", "B2.", "C6a.",
+    // "G3."...) et parfois suivis d'une annotation ("(Observation)") avant
+    // la vraie question. Les motifs ci-dessous ("Si oui…", "En cas de…",
+    // "Pourquoi…"), tous ancrés en DÉBUT de phrase, ne voyaient donc jamais
+    // rien sur un questionnaire réellement numéroté — ils ne matchaient que
+    // des libellés de test sans préfixe. On retire ce préfixe avant de
+    // tester les ancrages (jamais touché : `lib`, utilisé tel quel par la
+    // détection « (si …) » entre parenthèses plus bas, qui elle n'est pas
+    // ancrée et n'a pas ce problème).
+    const n = norm(lib)
+      .replace(/^[a-z]\d+[a-z]?\.\s*/, '')
+      .replace(/^\(observation\)\s*/, '');
     let matched = null;
 
     // ── « Si oui … » / « Si la réponse est oui … »
@@ -5080,21 +5116,58 @@ function inferSkipRulesInPlace(items) {
       }
     }
     // ── « Si [VAL], … » — ex: « Si Cigarette, préciser le nombre »
-    else {
+    else if (/^\s*si\s+[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_\-]*[\s,]/i.test(lib)) {
       const condMatch = lib.match(/^\s*si\s+([A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_\-]*)[\s,]/i);
-      if (condMatch) {
-        const val = condMatch[1].trim();
-        // Écarte les mots-outils via la liste de mots vides FR déjà utilisée
-        // pour la codification hors-ligne (FR_STOPWORDS_CLIENT, plus bas
-        // dans ce fichier) plutôt qu'une courte liste ad hoc maintenue à la
-        // main ailleurs — elle couvre déjà oui/non/autre(s) et bien plus.
-        if (!FR_STOPWORDS_CLIENT.has(val.toLowerCase())) {
-          const prev = findPrev(i, m => isSelect(m) || isBool(m));
-          if (prev) {
-            it.pf_skip = `${radical(prev.pf_question)} = ${val} -> @${radical(it.pf_question)}`;
-            matched = 'si <valeur>';
-          }
+      const val = condMatch[1].trim();
+      // Écarte les mots-outils via la liste de mots vides FR déjà utilisée
+      // pour la codification hors-ligne (FR_STOPWORDS_CLIENT, plus bas
+      // dans ce fichier) plutôt qu'une courte liste ad hoc maintenue à la
+      // main ailleurs — elle couvre déjà oui/non/autre(s) et bien plus.
+      if (!FR_STOPWORDS_CLIENT.has(val.toLowerCase())) {
+        const prev = findPrev(i, m => isSelect(m) || isBool(m));
+        if (prev) {
+          it.pf_skip = `${radical(prev.pf_question)} = ${val} -> @${radical(it.pf_question)}`;
+          matched = 'si <valeur>';
         }
+      }
+    }
+    // ── « (si <condition>) » — condition entre parenthèses AU MILIEU du
+    // libellé (ex. « Nombre de lits (si hospitalisation) : »), contrairement
+    // aux motifs ci-dessus qui ont tous la condition en tête de phrase et
+    // renvoient classiquement au booléen « Oui » le plus proche. Ici le
+    // mot-clé peut désigner une valeur précise d'une question Select_one
+    // antérieure (pas forcément la plus proche) plutôt qu'un simple Oui/Non
+    // — ex. « hospitalisation » devrait correspondre à une valeur « Hopital »
+    // d'un Select_one « Type d'établissement » plus haut. On ne REMPLIT la
+    // règle que si le mot-clé correspond réellement (sous-chaîne normalisée,
+    // dans les deux sens) à une valeur de modalité d'une question
+    // Select_one/Booléenne antérieure — jamais de règle inventée. Les
+    // libellés dont la condition entre parenthèses ne correspond à AUCUNE
+    // valeur connue (ex. « hospitalisation » ne matche pas « Hopital » —
+    // mots différents) sont comptés à part (unresolvedParen) et signalés à
+    // l'utilisateur pour complément manuel, plutôt que silencieusement
+    // ignorés.
+    else if (/\(\s*si\s+[^)]+?\s*\)/i.test(lib)) {
+      const cond = norm(lib.match(/\(\s*si\s+([^)]+?)\s*\)/i)[1]);
+      let hitPrev = null, hitVal = null;
+      for (let k = i - 1; k >= 0; k--) {
+        const p = items[k];
+        if (!p || !(isSelect(p) || isBool(p))) continue;
+        const mods = String(p.pf_modalites || '')
+          .replace(/^[^=]*=\s*\[/, '').replace(/\]\s*$/, '')
+          .split(/[,|]/).map(v => v.trim()).filter(Boolean);
+        // on compare les formes normalisées, mais on garde la valeur
+        // D'ORIGINE (ex. "Hopital", pas "hopital") pour écrire la règle —
+        // elle doit matcher le texte exact des modalités, comme les autres
+        // motifs ci-dessus ("Oui"/"Non" littéraux, jamais normalisés).
+        const hit = mods.find(v => { const nv = norm(v); return nv && (nv.includes(cond) || cond.includes(nv)); });
+        if (hit) { hitPrev = p; hitVal = hit; break; }
+      }
+      if (hitPrev) {
+        it.pf_skip = `${radical(hitPrev.pf_question)} = ${hitVal} -> @${radical(it.pf_question)}`;
+        matched = 'si (parenthèse)';
+      } else {
+        unresolvedParen.push(i + 1);
       }
     }
 
@@ -5105,7 +5178,7 @@ function inferSkipRulesInPlace(items) {
     }
   }
   if (DEBUG) console.log(`[SkipLogic] ${added} règle(s) ajoutée(s) sur ${items.length} item(s)`);
-  return added;
+  return { added, unresolvedParen };
 }
 
 function buildReferenceMap() {
