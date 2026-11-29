@@ -187,6 +187,8 @@
       results_add_title: 'Manually add a codification',
       results_skip_auto_title: 'Automatically detect Skip Logic from labels ("If yes…", "If other…", "In case of…")',
       results_skip_auto: 'Auto Skip Logic',
+      results_audit_title: 'Checks the current codification with the DPF Correction engine (PHAKTS grammar, duplicate codes, DPF lists…) without exporting or re-importing a file',
+      results_audit: 'Check with DPF Correction',
       results_learn_title: 'Memorize all codifications in the model',
       results_learn: 'Memorize',
       results_reset_title: 'Reset all results',

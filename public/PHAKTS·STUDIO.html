@@ -1082,6 +1082,10 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           <span data-i18n="results_skip_auto">Skip Logic auto</span>
         </button>
+        <button class="btn-cyan" onclick="auditResultsInCorrection()" data-i18n-title="results_audit_title" title="Contrôle la codification actuelle avec le moteur Correction DPF (grammaire PHAKTS, doublons de code, listes du DPF…) sans exporter ni réimporter de fichier">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span data-i18n="results_audit">Vérifier avec Correction DPF</span>
+        </button>
         <button class="btn-learn" onclick="learnSelectedResults()" id="btnLearn" data-i18n-title="results_learn_title" title="Mémoriser toutes les codifications dans le modèle">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
           <span data-i18n="results_learn">Mémoriser</span>
@@ -3524,14 +3528,17 @@ function autoDetectSkipLogic() {
     showStatus('Aucune codification à analyser.', 'warning');
     return;
   }
-  const { added, unresolvedParen } = inferSkipRulesInPlace(results);
+  const { added, unresolvedParen, keywordMatches } = inferSkipRulesInPlace(results);
   renderTable();
   persistResults();
   const paren = unresolvedParen && unresolvedParen.length
     ? ` · ${unresolvedParen.length} condition(s) entre parenthèses repérée(s) mais non résolue(s) automatiquement (ligne${unresolvedParen.length > 1 ? 's' : ''} ${unresolvedParen.join(', ')} — à compléter à la main)`
     : '';
+  const kw = keywordMatches && keywordMatches.length
+    ? ` · dont ${keywordMatches.length} par mot-clé partagé (ligne${keywordMatches.length > 1 ? 's' : ''} ${keywordMatches.join(', ')} — moins sûr qu'un « Si oui… » explicite, à vérifier)`
+    : '';
   if (added) {
-    showStatus(`✓ ${added} règle(s) Skip Logic détectée(s) et ajoutée(s)${paren}`, 'success');
+    showStatus(`✓ ${added} règle(s) Skip Logic détectée(s) et ajoutée(s)${kw}${paren}`, 'success');
   } else if (paren) {
     showStatus(`Aucune règle ajoutée automatiquement${paren}`, 'warning');
   } else {
@@ -5010,7 +5017,7 @@ function codifyOffline(questionsText) {
  * Renvoie le nombre de règles ajoutées.
  */
 function inferSkipRulesInPlace(items) {
-  if (!Array.isArray(items) || !items.length) return { added: 0, unresolvedParen: [] };
+  if (!Array.isArray(items) || !items.length) return { added: 0, unresolvedParen: [], keywordMatches: [] };
   let added = 0;
   const unresolvedParen = [];
   const DEBUG = (typeof window !== 'undefined' && window.PHAKTS_SKIP_DEBUG);
@@ -5040,6 +5047,25 @@ function inferSkipRulesInPlace(items) {
       .replace(/[''ʼ`]/g, "'")
       .replace(/\s+/g, ' ')
       .trim();
+
+  const isCount = (it) => it && /__1[YMWD]?!/.test(String(it.pf_question || ''));
+  const keywordMatches = [];
+
+  // Fréquence de chaque mot (≥5 lettres, hors mots-outils FR) à travers TOUS
+  // les libellés du questionnaire — sert à écarter les mots trop génériques
+  // (ex. « établissement » apparaît dans la quasi-totalité des questions
+  // d'un diagnostic d'établissement de santé) SANS dépendre d'une liste
+  // figée propre à un seul domaine (WASH, nutrition, tabac…) : un mot
+  // présent dans plus d'un quart des libellés est jugé non spécifique pour
+  // CE questionnaire précis, quel que soit son sens.
+  const wordFreq = new Map();
+  const wordsOf = (s) => norm(s).replace(/\([^)]*\)/g, ' ').split(/[^a-z]+/i)
+    .filter(w => w.length >= 5 && !FR_STOPWORDS_CLIENT.has(w));
+  items.forEach(it2 => {
+    new Set(wordsOf(it2 && it2.libelle)).forEach(w => wordFreq.set(w, (wordFreq.get(w) || 0) + 1));
+  });
+  const genericThreshold = Math.max(3, Math.ceil(items.length * 0.25));
+  const keywordsOf = (s) => wordsOf(s).filter(w => (wordFreq.get(w) || 0) < genericThreshold);
 
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -5170,6 +5196,37 @@ function inferSkipRulesInPlace(items) {
         unresolvedParen.push(i + 1);
       }
     }
+    // ── « Combien de/d'… » / « Quel est le nombre (total) de… » — question
+    // de COMPTAGE (toujours un Entier, Règle de grammaire) dont le lien à
+    // une question booléenne antérieure n'est annoncé par AUCUN mot comme
+    // "si"/"en cas de" (ex. "Y a-t-il des latrines fonctionnelles ?"
+    // (Oui/Non) suivie de "Combien de latrines/toilettes fonctionnelles ?").
+    // On déduit le lien par un mot-clé SIGNIFICATIF partagé entre les deux
+    // libellés (voir keywordsOf ci-dessus : ≥5 lettres, ni mot-outil FR, ni
+    // mot trop fréquent dans CE questionnaire) — jamais par simple
+    // proximité, pour ne pas lier deux comptages sans rapport thématique
+    // réel. Recherche limitée aux 8 lignes précédentes. Moins sûr qu'un
+    // motif textuel explicite : compté à part (keywordMatches) et signalé
+    // distinctement dans le message de fin pour que l'utilisateur vérifie
+    // spécifiquement ces règles-là plutôt que les confondre avec les
+    // détections à motif explicite.
+    else if (isCount(it) && /^(combien\s+(de|d')|quel(?:le)?\s+est\s+le\s+nombre\s+(de|d'|total\s+de))\b/.test(n)) {
+      const kws = keywordsOf(lib);
+      if (kws.length) {
+        for (let k = i - 1; k >= Math.max(0, i - 8); k--) {
+          const p = items[k];
+          if (!p || !isBool(p)) continue;
+          const pkws = keywordsOf(p.libelle);
+          const shared = kws.find(w => pkws.includes(w));
+          if (shared) {
+            it.pf_skip = `${radical(p.pf_question)} = Oui -> @${radical(it.pf_question)}`;
+            matched = 'combien de (mot-clé: ' + shared + ')';
+            keywordMatches.push(i + 1);
+            break;
+          }
+        }
+      }
+    }
 
     if (matched) added++;
     if (DEBUG) {
@@ -5178,7 +5235,7 @@ function inferSkipRulesInPlace(items) {
     }
   }
   if (DEBUG) console.log(`[SkipLogic] ${added} règle(s) ajoutée(s) sur ${items.length} item(s)`);
-  return { added, unresolvedParen };
+  return { added, unresolvedParen, keywordMatches };
 }
 
 function buildReferenceMap() {
@@ -8155,6 +8212,46 @@ function corrAuditOptions(sh) {
 
 function corrRunSheet(sh) {
   sh.res = PHAKTS_AUDIT.auditQuestionnaire(sh.items, corrAuditOptions(sh));
+}
+
+/**
+ * Envoie DIRECTEMENT le tableau Résultats en cours (sans export ni
+ * réimport de fichier) dans le moteur Correction DPF — même format
+ * d'item ({libelle, pf_question, pf_modalites, pf_skip}) que
+ * questionnaireToItems() lit depuis un fichier codifié, donc réutilisable
+ * tel quel ici. Objectif : réduire la friction à « auditer ce que je viens
+ * de coder » pour attraper tôt les bugs de codification (doublons de code,
+ * écarts à la grammaire PHAKTS, listes hors DPF…) que le moteur détecte
+ * déjà, plutôt que de les découvrir après export.
+ */
+async function auditResultsInCorrection() {
+  if (!results || !results.length) {
+    showStatus('Aucune codification à vérifier.', 'warning');
+    return;
+  }
+  const sh = {
+    name: document.getElementById('formTitle').value || 'Questionnaire',
+    kind: 'codified',
+    table: { headers: ['Libellé', 'PF/Question', 'PF/Modalités', 'Skip Logic'] },
+    items: results.map(r => ({ libelle: r.libelle || '', pf_question: r.pf_question || '', pf_modalites: r.pf_modalites || '', pf_skip: r.pf_skip || '' })),
+    rowOf: i => i + 2,
+    accepted: new Set(), rejected: new Set(),
+  };
+  corr = {
+    fileName: 'Résultats en cours — ' + sh.name,
+    buffer: null, view: 'constats', sectionsIgnorees: 0,
+    filter: { status: 'pending', sev: '', cat: '', q: '' },
+    sheets: [sh],
+  };
+  document.getElementById('corrFStatus').value = 'pending';
+  document.getElementById('corrFSev').value = '';
+  document.getElementById('corrFSearch').value = '';
+  switchTabById('correction');
+  corrSetMessage('Vérification de la codification actuelle…', 'info');
+  await corrPrecodify();
+  corr.sheets.forEach(corrRunSheet);
+  corrSetMessage('', '');
+  corrRender();
 }
 
 async function corrHandleFile(file) {
