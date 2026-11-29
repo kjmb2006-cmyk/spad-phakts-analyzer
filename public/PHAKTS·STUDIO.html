@@ -2427,7 +2427,7 @@ function _codifCard(item, idx) {
   return card;
 }
 
-function addAgentMessage(role, content, items, saved) {
+function addAgentMessage(role, content, items, saved, actions) {
   const chat = document.getElementById('agentChat');
   if (!chat) return;
   const wrap = document.createElement('div');
@@ -2503,6 +2503,14 @@ function addAgentMessage(role, content, items, saved) {
     wrap.appendChild(bar);
   }
 
+  /* ── Cartes de PROPOSITION D'ACTION (instruction appliquée à l'onglet ouvert) ── */
+  if (Array.isArray(actions) && actions.length) {
+    const adeck = document.createElement('div');
+    adeck.style.cssText='margin-top:8px;display:flex;flex-direction:column;gap:6px';
+    actions.forEach(a => adeck.appendChild(_actionCard(a)));
+    wrap.appendChild(adeck);
+  }
+
   chat.appendChild(wrap);
   chat.scrollTop = chat.scrollHeight;
 }
@@ -2515,6 +2523,207 @@ function agentImportToResults(items) {
   persistResults();
   showStatus(cleaned.length + ' codification(s) ajoutée(s) aux résultats', 'success');
   switchTabById('results');
+}
+
+// Garde-fou de FORME côté client (même principe que sanitizeAgentActions
+// côté serveur, api/server.js) — purement défensif : une action malformée ne
+// doit jamais faire planter _actionCard(). La validation MÉTIER (la ligne
+// visée existe-t-elle encore, etc.) a lieu dans _actionCard()/applyFn, pas ici.
+const AGENT_ACTION_OPS_CLIENT = new Set([
+  'results.update', 'results.delete', 'results.add',
+  'correction.accept', 'correction.reject',
+  'grammar.add_list', 'grammar.update_list',
+  'input.replace_text',
+]);
+function sanitizeAgentActionsClient(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(a => a && typeof a === 'object' && typeof a.tab === 'string' && typeof a.op === 'string' && AGENT_ACTION_OPS_CLIENT.has(a.tab + '.' + a.op)).slice(0, 20);
+}
+
+/** Retrouve l'index de feuille (corr.sheets) contenant un constat donné. */
+function _findFindingSheet(findingId) {
+  if (typeof corr === 'undefined' || !corr || !Array.isArray(corr.sheets)) return null;
+  for (let si = 0; si < corr.sheets.length; si++) {
+    const sh = corr.sheets[si];
+    if (sh.res && Array.isArray(sh.res.findings) && sh.res.findings.some(f => f.id === findingId)) return si;
+  }
+  return null;
+}
+
+/**
+ * Carte de PROPOSITION D'ACTION de l'agent (instruction en langage naturel
+ * appliquée à l'onglet courant) — jamais appliquée sans clic explicite sur
+ * « Appliquer », jamais plusieurs fois (boutons désactivés après coup).
+ *
+ * Pour Correction DPF, l'action ne fait QUE basculer accept/reject d'un
+ * constat déjà calculé par PHAKTS_AUDIT (corrToggle) — l'IA n'invente jamais
+ * de valeur de remplacement là où le moteur en calcule déjà une lui-même.
+ * Pour Résultats, l'état RÉEL de la ligne est revérifié au moment du clic
+ * (pas seulement à l'affichage) : si elle a changé entretemps, l'action est
+ * refusée plutôt que d'écraser la mauvaise ligne.
+ */
+function _actionCard(action) {
+  const t18 = (window.PHAKTS_I18N && PHAKTS_I18N.t) || ((k, p, d) => d);
+  const card = document.createElement('div');
+  card.style.cssText = 'background:#050e1c;border:1px solid #fbbf2455;border-left:3px solid #fbbf24;border-radius:10px;padding:12px 14px';
+  const head = document.createElement('div');
+  head.style.cssText = 'font-size:11px;color:#fbbf24;font-weight:700;margin-bottom:6px;font-family:var(--mono);letter-spacing:.04em';
+  const body = document.createElement('div');
+  body.style.cssText = 'font-size:12px;color:var(--text);line-height:1.5';
+  const btnRow = document.createElement('div');
+  btnRow.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+  const btnApply = document.createElement('button');
+  btnApply.className = 'btn-add';
+  btnApply.style.cssText = 'padding:4px 12px;font-size:11px';
+  const btnIgnore = document.createElement('button');
+  btnIgnore.className = 'btn-ghost';
+  btnIgnore.style.cssText = 'padding:4px 12px;font-size:11px';
+  btnIgnore.textContent = t18('agent_btn_ignore', null, '✕ Ignorer');
+
+  let applyFn = null; // () => {ok:boolean, msg?:string} — défini ci-dessous selon tab+op
+
+  if (action.tab === 'results' && (action.op === 'update' || action.op === 'delete')) {
+    const idx = Number(action.index);
+    const live = Array.isArray(results) ? results[idx] : null;
+    const expectCode = action.before && action.before.pf_question;
+    const expectLib = action.before && action.before.libelle;
+    const stale = !live || (expectCode ? live.pf_question !== expectCode : (expectLib ? live.libelle !== expectLib : false));
+    head.textContent = '🧩 ' + t18(action.op === 'delete' ? 'agent_action_results_delete' : 'agent_action_results_update', { n: idx + 1 },
+      'Résultats — ligne ' + (idx + 1) + (action.op === 'delete' ? ' : supprimer' : ' : recoder'));
+    if (!live) {
+      body.innerHTML = '<em style="color:var(--text3)">' + _esc(t18('agent_action_gone', null, "Cette ligne n'existe plus.")) + '</em>';
+    } else if (action.op === 'delete') {
+      body.innerHTML = '<div style="color:var(--text2)">' + _esc(live.libelle || '') + '</div><code style="color:#fca5a5">' + _esc(live.pf_question || '') + '</code>';
+    } else {
+      const d1 = corrDiff(live.pf_question || '', action.pf_question || '');
+      body.innerHTML = '<div style="color:var(--text2);margin-bottom:4px">' + _esc(live.libelle || '') + '</div>' +
+        '<div style="font-family:var(--mono);font-size:11px">' + d1.before + '</div>' +
+        '<div style="font-family:var(--mono);font-size:11px;margin-top:2px">' + d1.after + '</div>' +
+        (action.pf_modalites ? '<div style="font-size:10.5px;color:var(--text3);margin-top:4px">' + _esc(t18('agent_action_modalites_label', { v: action.pf_modalites }, 'modalités : ' + action.pf_modalites)) + '</div>' : '');
+    }
+    if (live && stale) {
+      const warn = document.createElement('div');
+      warn.style.cssText = 'font-size:10.5px;color:#fbbf24;margin-top:6px';
+      warn.textContent = t18('agent_action_stale', null, "⚠ Cette ligne a changé depuis — vérifie avant d'appliquer.");
+      body.appendChild(warn);
+    }
+    btnApply.textContent = t18(action.op === 'delete' ? 'agent_btn_delete_apply' : 'agent_btn_apply', null, action.op === 'delete' ? '✓ Supprimer' : '✓ Appliquer');
+    applyFn = () => {
+      const now = Array.isArray(results) ? results[idx] : null;
+      if (!now) return { ok: false, msg: t18('agent_action_gone', null, "Cette ligne n'existe plus.") };
+      if (expectCode && now.pf_question !== expectCode) return { ok: false, msg: t18('agent_action_stale_blocked', null, 'La ligne a changé depuis — non appliqué par sécurité.') };
+      if (action.op === 'delete') {
+        deleteRow(idx);
+      } else {
+        results[idx] = {
+          libelle: now.libelle,
+          pf_question: action.pf_question || now.pf_question,
+          pf_modalites: action.pf_modalites != null ? action.pf_modalites : now.pf_modalites,
+          pf_skip: action.pf_skip != null ? action.pf_skip : now.pf_skip,
+        };
+        renderTable(); persistResults();
+      }
+      switchTabById('results');
+      return { ok: true };
+    };
+  } else if (action.tab === 'results' && action.op === 'add') {
+    head.textContent = '🧩 ' + t18('agent_action_results_add', null, 'Résultats — nouvelle ligne');
+    body.innerHTML = '<div style="color:var(--text2)">' + _esc(action.libelle || '') + '</div>' +
+      '<code style="color:#38bdf8">' + _esc(action.pf_question || '') + '</code>' +
+      (action.pf_modalites ? '<div style="font-size:10.5px;color:var(--text3);margin-top:4px">' + _esc(t18('agent_action_modalites_label', { v: action.pf_modalites }, 'modalités : ' + action.pf_modalites)) + '</div>' : '');
+    btnApply.textContent = t18('agent_btn_add_apply', null, '✓ Ajouter');
+    applyFn = () => {
+      results.push(sanitizePhaktsItemClient({ libelle: action.libelle || '', pf_question: action.pf_question || '', pf_modalites: action.pf_modalites || '', pf_skip: action.pf_skip || '' }));
+      renderTable(); persistResults(); switchTabById('results');
+      return { ok: true };
+    };
+  } else if (action.tab === 'correction' && (action.op === 'accept' || action.op === 'reject')) {
+    const si = _findFindingSheet(action.findingId);
+    head.textContent = '🛠 ' + t18(action.op === 'accept' ? 'agent_action_correction_accept' : 'agent_action_correction_reject', null,
+      'Correction DPF — ' + (action.op === 'accept' ? 'accepter' : 'rejeter') + ' un constat');
+    if (si == null) {
+      body.innerHTML = '<em style="color:var(--text3)">' + _esc(t18('agent_action_correction_gone', null, 'Constat introuvable (peut-être déjà traité).')) + '</em>';
+    } else {
+      const f = corr.sheets[si].res.findings.find(x => x.id === action.findingId);
+      body.innerHTML = '<div style="color:var(--text2)">' + _esc(f.message || '') + '</div>' +
+        (f.after != null ? '<div style="font-family:var(--mono);font-size:11px;margin-top:4px">' + corrDiff(f.before, f.after).after + '</div>' : '');
+    }
+    btnApply.textContent = t18(action.op === 'accept' ? 'agent_btn_accept' : 'agent_btn_reject', null, action.op === 'accept' ? '✓ Accepter' : '✓ Rejeter');
+    applyFn = () => {
+      const si2 = _findFindingSheet(action.findingId);
+      if (si2 == null) return { ok: false, msg: t18('agent_action_correction_gone', null, 'Constat introuvable (peut-être déjà traité).') };
+      corrToggle(si2, action.findingId, action.op === 'accept');
+      switchTabById('correction');
+      return { ok: true };
+    };
+  } else if (action.tab === 'grammar' && (action.op === 'add_list' || action.op === 'update_list')) {
+    const key = PHAKTS_CORE.dpfListKey(action.identifiant || '');
+    const existing = (dpfListes || []).find(l => PHAKTS_CORE.dpfListKey(l.identifiant) === key);
+    head.textContent = '📖 ' + t18(action.op === 'add_list' ? 'agent_action_grammar_add' : 'agent_action_grammar_update', null,
+      'Dictionnaire DPF — ' + (action.op === 'add_list' ? 'nouvelle liste' : 'modifier une liste'));
+    if (action.op === 'update_list' && !existing) {
+      body.innerHTML = '<em style="color:var(--text3)">' + _esc(t18('agent_action_grammar_gone', null, 'Liste introuvable.')) + '</em>';
+    } else if (action.op === 'add_list' && existing) {
+      body.innerHTML = '<em style="color:var(--text3)">' + _esc(t18('agent_action_grammar_exists', null, "Une liste de ce nom existe déjà — modifie-la plutôt que d'en ajouter une.")) + '</em>';
+    } else {
+      const d2 = existing ? corrDiff(existing.valeurs || '', action.valeurs || '') : null;
+      body.innerHTML = '<div style="color:var(--text2)">' + _esc(action.identifiant || '') + '</div>' +
+        (d2 ? '<div style="font-family:var(--mono);font-size:11px">' + d2.before + '</div><div style="font-family:var(--mono);font-size:11px;margin-top:2px">' + d2.after + '</div>'
+            : '<code style="color:#38bdf8">' + _esc(action.valeurs || '') + '</code>');
+    }
+    btnApply.textContent = t18('agent_btn_apply', null, '✓ Appliquer');
+    applyFn = () => {
+      const again = (dpfListes || []).find(l => PHAKTS_CORE.dpfListKey(l.identifiant) === key);
+      if (action.op === 'update_list') {
+        if (!again) return { ok: false, msg: t18('agent_action_grammar_gone', null, 'Liste introuvable.') };
+        again.valeurs = action.valeurs || '';
+      } else {
+        if (again) return { ok: false, msg: t18('agent_action_grammar_exists', null, "Une liste de ce nom existe déjà — modifie-la plutôt que d'en ajouter une.") };
+        dpfListes.push({ identifiant: action.identifiant || '', valeurs: action.valeurs || '', source: 'local' });
+      }
+      renderDpfListes(); switchTabById('grammar');
+      return { ok: true };
+    };
+  } else if (action.tab === 'input' && action.op === 'replace_text') {
+    head.textContent = '✎ ' + t18('agent_action_input_replace', null, 'Codification — remplacer le texte');
+    const cur = (document.getElementById('questionsInput') || {}).value || '';
+    const d3 = corrDiff(cur, action.text || '');
+    body.innerHTML = '<div style="font-family:var(--mono);font-size:11px">' + d3.before + '</div><div style="font-family:var(--mono);font-size:11px;margin-top:2px">' + d3.after + '</div>';
+    btnApply.textContent = t18('agent_btn_apply', null, '✓ Appliquer');
+    applyFn = () => {
+      const el = document.getElementById('questionsInput');
+      if (el) el.value = action.text || '';
+      switchTabById('input');
+      return { ok: true };
+    };
+  } else {
+    head.textContent = '⚠ ' + t18('agent_action_unknown', null, 'Action non reconnue');
+    body.innerHTML = '<em style="color:var(--text3)">' + _esc(JSON.stringify(action).slice(0, 200)) + '</em>';
+  }
+
+  card.appendChild(head);
+  card.appendChild(body);
+  if (applyFn) {
+    btnApply.addEventListener('click', () => {
+      const res = applyFn();
+      if (res.ok) {
+        btnApply.disabled = true; btnIgnore.disabled = true;
+        btnApply.textContent = t18('agent_btn_applied', null, '✓ Appliqué');
+        btnApply.style.opacity = '.75';
+        showStatus(t18('agent_action_applied_status', null, 'Action appliquée.'), 'success');
+      } else {
+        showStatus(res.msg || t18('agent_action_not_applied', null, 'Action non appliquée.'), 'warning');
+      }
+    });
+    btnIgnore.addEventListener('click', () => {
+      btnApply.disabled = true; btnIgnore.disabled = true;
+      btnIgnore.textContent = t18('agent_btn_ignored', null, '✕ Ignoré'); btnIgnore.style.opacity = '.6';
+    });
+    btnRow.appendChild(btnApply);
+    btnRow.appendChild(btnIgnore);
+    card.appendChild(btnRow);
+  }
+  return card;
 }
 
 async function sendToAgent() {
@@ -2649,8 +2858,11 @@ async function sendToAgent() {
         messages: agentMessages, autoSave, factum: currentFactum(),
         // Contexte de l'onglet courant (puce visible au-dessus de la saisie) —
         // jamais envoyé si l'utilisateur l'a retirée (dismissAgentContext()).
+        // key = nom technique stable (currentTabName), pour que le serveur
+        // sache à quel "tab" une action proposée doit se limiter ; label =
+        // texte affiché (traduit), jamais utilisé pour la logique d'action.
         tabContext: (!agentContextDismissed && agentCurrentContext)
-          ? { tab: agentCurrentContext.label, summary: agentCurrentContext.summary }
+          ? { tab: agentCurrentContext.label, key: currentTabName, summary: agentCurrentContext.summary }
           : undefined,
       }),
     });
@@ -2663,7 +2875,7 @@ async function sendToAgent() {
     const data = await resp.json();
     const reply = data.reply || '(réponse vide)';
     agentMessages.push({ role: 'assistant', content: reply });
-    addAgentMessage('assistant', reply, data.items || [], data.saved || 0);
+    addAgentMessage('assistant', reply, data.items || [], data.saved || 0, sanitizeAgentActionsClient(data.actions));
     if (data.saved) {
       // Refresh DPF count + sync with local store
       try {

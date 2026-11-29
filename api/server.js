@@ -373,6 +373,30 @@ function sanitizeItems(items) {
   return (items || []).map(it => sanitizePhaktsItem(it, lists));
 }
 
+// Garde-fou de FORME uniquement pour le bloc "actions" de l'Agent IA (panneau
+// permanent, PHAKTS·STUDIO.html) — jamais de validation métier ici : elle a
+// lieu côté client juste avant application (_actionCard()/applyFn dans
+// PHAKTS·STUDIO.html), qui compare chaque action à l'état RÉEL au moment du
+// clic (jamais à ce que l'IA croyait voir). Ce filtre sert uniquement à ce
+// qu'une action malformée (ou un tab/op halluciné) ne casse pas le rendu du
+// client — purement défensif.
+// Les clés "tab" correspondent EXACTEMENT aux noms internes d'onglet déjà
+// utilisés côté client (currentTabName dans PHAKTS·STUDIO.html — "input" =
+// Codification, pas un 4e nom inventé), pour que tabContext.key et le champ
+// "tab" d'une action désignent toujours la même chose sans traduction.
+const AGENT_ACTION_OPS = new Set([
+  'results.update', 'results.delete', 'results.add',
+  'correction.accept', 'correction.reject',
+  'grammar.add_list', 'grammar.update_list',
+  'input.replace_text',
+]);
+function sanitizeAgentActions(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(a => a && typeof a === 'object' && typeof a.tab === 'string' && typeof a.op === 'string' && AGENT_ACTION_OPS.has(a.tab + '.' + a.op))
+    .slice(0, 20);
+}
+
 // ── Storage for uploaded files ──
 const UPLOAD_DIR = process.env.PHAKTS_UPLOAD_DIR || path.join(__dirname, "../uploads");
 if (!fs.existsSync(UPLOAD_DIR)) {
@@ -1310,6 +1334,36 @@ activement proposer de NOUVEAUX patrons PHAKTS (nouveaux radicaux, nouvelles
 listes contrôlées) pour enrichir le DPF — explique en prose POURQUOI le nouveau
 patron est utile, puis émets-le dans un bloc JSON.
 
+MODIFIER DIRECTEMENT L'ONGLET OUVERT (clé "actions") : si l'utilisateur te
+donne une INSTRUCTION à appliquer sur ce qu'il a sous les yeux dans PHAKTS
+Studio (ex. « recode la ligne 19 », « supprime les doublons », « accepte les
+corrections mineures de casse mais pas les renommages de liste »), réponds en
+prose PUIS ajoute, DANS LE MÊME bloc JSON que "items" (un seul bloc
+\`\`\`json … \`\`\`), une clé "actions" — tableau d'objets strictement
+conformes à L'UN de ces schémas :
+  {"tab":"results","op":"update","index":N,"before":{"pf_question":"…"},"pf_question":"…","pf_modalites":"…","pf_skip":"…"}
+  {"tab":"results","op":"delete","index":N,"before":{"libelle":"…"}}
+  {"tab":"results","op":"add","libelle":"…","pf_question":"…","pf_modalites":"…"}
+  {"tab":"correction","op":"accept","findingId":"…"}  (ou "op":"reject")
+  {"tab":"grammar","op":"add_list","identifiant":"…","valeurs":"…"}  (ou "op":"update_list")
+  {"tab":"input","op":"replace_text","text":"…"}  (onglet Codification)
+Règles strictes pour "actions" :
+- "index"/"before" (Résultats) et "findingId" (Correction DPF) doivent venir
+  EXACTEMENT du contexte de l'onglet fourni plus bas — jamais inventés ni
+  recalculés.
+- Correction DPF : **jamais** de "pf_question"/"pf_modalites" dans une
+  action — le moteur d'audit a déjà calculé la correction, tu ne fais
+  qu'accepter/rejeter un "findingId" déjà listé dans le contexte.
+- N'émets **jamais** d'action pour un "tab" différent de celui désigné par
+  tab_key dans le contexte de l'onglet ci-dessous — tu n'as la vue que de CET
+  onglet, pas des autres.
+- Si l'instruction est ambiguë ou touche plusieurs lignes sans que ce soit
+  explicite, demande confirmation en prose plutôt que de deviner.
+- Chaque action proposée s'affiche à l'utilisateur comme une carte avec
+  bouton « Appliquer »/« Ignorer » — **elle n'est jamais appliquée
+  automatiquement** ; explique brièvement en prose ce que tu proposes avant
+  le bloc JSON, comme pour "items".
+
 RÈGLE ABSOLUE : tout bloc JSON que tu émets doit respecter strictement la
 grammaire PHAKTS (\`Radical__TYPE!contrainte\`, Snake_Case, listes terminées
 par \`_\`, modalités séparées par \`,\` pour select_one ou \`|\` pour
@@ -1319,8 +1373,12 @@ select_multiple). N'invente jamais de syntaxe hors grammaire.`
     // Jamais stocké (ni DPF, ni fichier) : ajouté au prompt système pour CET
     // appel uniquement, comme l'injection du catalogue DPF/exemples appris
     // ci-dessus dans buildAugmentedPrompt() — même principe, portée plus courte.
+    // tabContext.key = clé technique stable ("results", "correction"…), à ne
+    // pas confondre avec tabContext.tab = libellé affiché à l'utilisateur
+    // (traduit FR/EN) — c'est tabContext.key que l'IA doit recopier tel quel
+    // dans le champ "tab" d'une action, jamais le libellé traduit.
     + (tabContext && typeof tabContext === 'object' && String(tabContext.summary || '').trim()
-        ? `\n\nCONTEXTE DE L'ONGLET ACTUELLEMENT OUVERT PAR L'UTILISATEUR (« ${String(tabContext.tab || '').slice(0, 80)} ») — fourni pour cet échange uniquement, jamais enregistré :\n${String(tabContext.summary || '').slice(0, 4000)}`
+        ? `\n\nCONTEXTE DE L'ONGLET ACTUELLEMENT OUVERT PAR L'UTILISATEUR (tab_key="${String(tabContext.key || '').slice(0, 40)}", affiché comme « ${String(tabContext.tab || '').slice(0, 80)} ») — fourni pour cet échange uniquement, jamais enregistré :\n${String(tabContext.summary || '').slice(0, 4000)}`
         : '');
 
   try {
@@ -1346,8 +1404,9 @@ select_multiple). N'invente jamais de syntaxe hors grammaire.`
 
     const reply = (message.content?.find(b => b.type === 'text')?.text || "").trim();
 
-    // Tente d'extraire un bloc JSON `{"items":[...]}`
+    // Tente d'extraire un bloc JSON `{"items":[...], "actions":[...]}`
     let items = [];
+    let actions = [];
     const fenced = reply.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/);
     const candidate = fenced ? fenced[1] : null;
     let parsed = null;
@@ -1355,13 +1414,19 @@ select_multiple). N'invente jamais de syntaxe hors grammaire.`
       try { parsed = JSON.parse(candidate); } catch (_) {}
     }
     if (!parsed) {
-      const loose = reply.match(/\{[\s\S]*?"items"[\s\S]*?\}/);
+      // "items" ET "actions" peuvent apparaître seuls (ex. une instruction
+      // d'action sans nouvelle codification à apprendre) : on tente les deux
+      // ancres plutôt que la seule "items" d'origine.
+      const loose = reply.match(/\{[\s\S]*?"items"[\s\S]*?\}/) || reply.match(/\{[\s\S]*?"actions"[\s\S]*?\}/);
       if (loose) {
         try { parsed = JSON.parse(loose[0]); } catch (_) {}
       }
     }
     if (parsed && Array.isArray(parsed.items)) {
       items = sanitizeItems(parsed.items);
+    }
+    if (parsed && Array.isArray(parsed.actions)) {
+      actions = sanitizeAgentActions(parsed.actions);
     }
 
     // Sauvegarde dans le DPF si demandé
@@ -1383,6 +1448,7 @@ select_multiple). N'invente jamais de syntaxe hors grammaire.`
       reply,
       items,
       saved,
+      actions,
       usage: {
         input_tokens: message.usage?.input_tokens,
         output_tokens: message.usage?.output_tokens,
