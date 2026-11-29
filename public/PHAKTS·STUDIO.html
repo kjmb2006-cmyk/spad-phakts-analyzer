@@ -287,8 +287,37 @@
   .tab:hover { color: var(--text2); }
   .tab.active { color: var(--accent2); border-bottom-color: var(--accent2); }
 
-  /* ── Main ── */
-  main { flex: 1; padding: 28px 32px; max-width: 1400px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+  /* ── Main + panneau IA docké ── */
+  .content-row { display: flex; gap: 24px; align-items: flex-start; justify-content: center; width: 100%; }
+  main { flex: 0 1 1400px; padding: 28px 32px; width: 100%; box-sizing: border-box; min-width: 0; }
+
+  #agentDock {
+    flex: 0 0 380px; width: 380px; box-sizing: border-box;
+    background: var(--bg1); border: 1px solid var(--border); border-radius: 12px;
+    margin: 28px 32px 28px 0; padding: 14px;
+    position: sticky; top: var(--dock-top, 80px);
+    max-height: calc(100vh - var(--dock-top, 80px) - 24px);
+    overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+  }
+  #agentDock.dock-hidden { display: none; }
+  #agentDockToggle {
+    position: fixed; right: 20px; bottom: 20px; z-index: 200;
+    width: 52px; height: 52px; border-radius: 50%; border: none; cursor: pointer;
+    background: linear-gradient(135deg, #0ea5e9, var(--accent)); color: #fff; font-size: 22px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 16px #0006; transition: transform 0.15s;
+  }
+  #agentDockToggle:hover { transform: scale(1.06); }
+  #agentContextChip {
+    display: flex; align-items: center; gap: 6px; font-size: 11px;
+    background: #0c2240; border: 1px solid #1e4976; color: #93c5fd;
+    border-radius: 7px; padding: 5px 9px;
+  }
+  #agentContextChip button {
+    background: none; border: none; color: inherit; cursor: pointer; font-size: 12px;
+    margin-left: auto; opacity: 0.7; line-height: 1;
+  }
+  #agentContextChip button:hover { opacity: 1; }
 
   /* ── Type pills (legend) ── */
   .legend { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -760,6 +789,13 @@
     .action-bar-right { margin-left: 0; justify-content: center; }
     .bottom-bar { flex-direction: column; text-align: center; }
     .bottom-bar > div:last-child { justify-content: center; }
+
+    /* Panneau IA : colonne fixe → panneau coulissant plein-écran */
+    #agentDock {
+      position: fixed; inset: auto 0 0 0; top: auto; width: auto;
+      margin: 0; border-radius: 16px 16px 0 0; max-height: 75vh;
+      box-shadow: 0 -8px 24px #0008; z-index: 150;
+    }
   }
 
   /* ── Mobile ── */
@@ -892,6 +928,7 @@
   <button class="tab" onclick="switchTab('grammar', this)">⊘ <span data-i18n="tab_grammar">Dictionnaire des Propriétés Fonctionnelles</span></button>
 </div>
 
+<div class="content-row">
 <main>
 
   <!-- ════════════ INPUT PANEL ════════════ -->
@@ -1144,52 +1181,12 @@
   </div>
 
   <!-- ════════════ AGENT IA PHAKTS PANEL ════════════ -->
-  <div id="panelAgent" style="display:none">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px">
-      <label class="section-label">▸ <span data-i18n="agent_title">Agent IA Expert PHAKTS</span> <span data-i18n="agent_subtitle">codifie, dialogue et apprend de nouvelles codifications dans le DPF</span></label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <label class="stat-badge" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
-          <input type="checkbox" id="agentAutoSave" checked style="margin:0">
-          <span data-i18n="agent_autosave">Sauvegarder automatiquement dans le DPF</span>
-        </label>
-        <button class="btn-ghost" onclick="resetAgentChat()" style="padding:7px 14px">↺ <span data-i18n="agent_new_conv">Nouvelle conversation</span></button>
-      </div>
-    </div>
-
-    <div id="agentChat" style="
-        background: var(--bg1);
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        min-height: 360px;
-        max-height: 60vh;
-        overflow-y: auto;
-        padding: 16px;
-        font-size: 13px;
-        line-height: 1.55;
-    "></div>
-
-    <div style="display:flex;gap:10px;align-items:flex-end;margin-top:12px">
-      <textarea id="agentInput" rows="3"
-        data-i18n-placeholder="agent_input_ph"
-        placeholder="Demandez à l'agent : « Codifie : Quel est l'âge du patient ? Est-il fumeur ? » — ou bien : « Quel code PHAKTS pour le statut vaccinal du nourrisson ? »"
-        style="flex:1;height:auto;min-height:72px;font-size:13px"
-        onkeydown="if(event.ctrlKey && event.key==='Enter'){event.preventDefault(); sendToAgent();}"></textarea>
-      <div style="display:flex;flex-direction:column;gap:6px">
-        <button class="btn-primary" onclick="sendToAgent()" id="agentSendBtn" style="white-space:nowrap">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-          <span data-i18n="agent_send">Envoyer</span>
-        </button>
-        <span style="font-size:10px;color:var(--text3);text-align:center;font-family:var(--mono)">Ctrl + ⏎</span>
-      </div>
-    </div>
-
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-      <button class="btn-ghost" onclick="agentInsertSample('codify')" style="padding:6px 12px;font-size:11px">💡 <span data-i18n="agent_sample_codify">Exemple : codifier 3 questions</span></button>
-      <button class="btn-ghost" onclick="agentInsertSample('rule')" style="padding:6px 12px;font-size:11px">❓ <span data-i18n="agent_sample_rule">Question sur la grammaire</span></button>
-      <button class="btn-ghost" onclick="agentInsertSample('teach')" style="padding:6px 12px;font-size:11px">🎓 <span data-i18n="agent_sample_teach">Enseigner une nouvelle codification</span></button>
-      <span class="stat-badge" id="agentDpfCount" style="margin-left:auto"><span id="agentDpfNum">…</span> <span data-i18n="agent_dpf_codifs">codifications dans le DPF</span></span>
-    </div>
-  </div>
+  <!-- Le contenu réel (#agentPanelInner) est déplacé par JS entre ce panneau
+       (vue agrandie, onglet actif) et #agentDock (panneau docké permanent,
+       tous les autres onglets) — voir moveAgentPanel(). Un seul nœud DOM,
+       jamais dupliqué : sendToAgent()/addAgentMessage() n'ont pas besoin de
+       connaître l'emplacement courant. -->
+  <div id="panelAgent" style="display:none"></div>
 
   <!-- ════════════ GRAMMAR PANEL ════════════ -->
   <div id="panelGrammar" style="display:none">
@@ -1819,6 +1816,65 @@
 
 </main>
 
+<!-- ── PANNEAU IA PERMANENT (docké) ── -->
+<!-- Position par défaut de #agentPanelInner : déplacé vers #panelAgent par
+     moveAgentPanel('tab') quand l'onglet Agent IA est ouvert, ramené ici
+     sinon (voir switchTab()). -->
+<aside id="agentDock">
+  <div id="agentPanelInner" style="display:flex;flex-direction:column;gap:10px;min-height:0">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <label class="section-label" style="margin:0">▸ <span data-i18n="agent_title">Agent IA Expert PHAKTS</span></label>
+      <button class="btn-ghost" id="agentExpandBtn" onclick="toggleAgentExpand()" style="padding:5px 10px;font-size:11px" data-i18n-title="agent_expand_title" title="Agrandir dans son propre onglet">⤢ <span data-i18n="agent_expand" id="agentExpandLabel">Agrandir</span></button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <label class="stat-badge" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:10px">
+        <input type="checkbox" id="agentAutoSave" checked style="margin:0">
+        <span data-i18n="agent_autosave">Sauvegarder automatiquement dans le DPF</span>
+      </label>
+      <button class="btn-ghost" onclick="resetAgentChat()" style="padding:5px 10px;font-size:11px">↺ <span data-i18n="agent_new_conv">Nouvelle conversation</span></button>
+    </div>
+
+    <div id="agentChat" style="
+        background: var(--bg1);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        min-height: 200px;
+        flex: 1 1 auto;
+        overflow-y: auto;
+        padding: 14px;
+        font-size: 13px;
+        line-height: 1.55;
+    "></div>
+
+    <div id="agentContextChip" style="display:none"></div>
+
+    <div style="display:flex;gap:10px;align-items:flex-end">
+      <textarea id="agentInput" rows="2"
+        data-i18n-placeholder="agent_input_ph"
+        placeholder="Demandez à l'agent : « Codifie : Quel est l'âge du patient ? Est-il fumeur ? » — ou bien : « Quel code PHAKTS pour le statut vaccinal du nourrisson ? »"
+        style="flex:1;height:auto;min-height:56px;font-size:13px"
+        onkeydown="if(event.ctrlKey && event.key==='Enter'){event.preventDefault(); sendToAgent();}"></textarea>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn-primary" onclick="sendToAgent()" id="agentSendBtn" style="white-space:nowrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span data-i18n="agent_send">Envoyer</span>
+        </button>
+        <span style="font-size:10px;color:var(--text3);text-align:center;font-family:var(--mono)">Ctrl + ⏎</span>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn-ghost" onclick="agentInsertSample('codify')" style="padding:5px 10px;font-size:10px">💡 <span data-i18n="agent_sample_codify">Exemple : codifier 3 questions</span></button>
+      <button class="btn-ghost" onclick="agentInsertSample('rule')" style="padding:5px 10px;font-size:10px">❓ <span data-i18n="agent_sample_rule">Question sur la grammaire</span></button>
+      <button class="btn-ghost" onclick="agentInsertSample('teach')" style="padding:5px 10px;font-size:10px">🎓 <span data-i18n="agent_sample_teach">Enseigner une nouvelle codification</span></button>
+      <span class="stat-badge" id="agentDpfCount" style="margin-left:auto"><span id="agentDpfNum">…</span> <span data-i18n="agent_dpf_codifs">codifications dans le DPF</span></span>
+    </div>
+  </div>
+</aside>
+</div>
+
+<button id="agentDockToggle" onclick="toggleAgentDock()" title="Agent IA PHAKTS" data-i18n-title="agent_dock_toggle">🤖</button>
+
 <!-- ── FOOTER ── -->
 <footer>
   <span>Copyright © 2026 Dr Jean-Marc Bertrand KORANDJI / SPAD (WHO) · PHAKTS · STUDIO · v2026 · EQUIPE SPAD · Dr Wognin V., Dr M’Bra V. D. P., Dr KORANDJI J. M. B., Mlle Dieng S., Mme Aman A. Sarah</span>
@@ -1869,6 +1925,135 @@ function ensureAgentInit() {
   agentInitialized = true;
   resetAgentChat();
   refreshAgentDpfCount();
+}
+
+// ─── Panneau IA permanent (docké) ────────────────────────────────────────────
+// Un seul nœud DOM (#agentPanelInner) déplacé entre #agentDock (panneau docké,
+// visible sur tous les onglets sauf « Agent IA ») et #panelAgent (vue agrandie,
+// plein panneau, quand cet onglet est actif) — jamais dupliqué, jamais recréé :
+// sendToAgent()/addAgentMessage() continuent de cibler les mêmes id partout.
+let currentTabName = 'input';
+let lastNonAgentTab = 'input'; // pour que « Réduire » revienne à l'onglet d'origine, pas toujours Codification
+let agentContextDismissed = false;
+let agentCurrentContext = null; // {tab, summary} actif, ou null
+
+function moveAgentPanel(mode) {
+  const inner = document.getElementById('agentPanelInner');
+  const dock = document.getElementById('agentDock');
+  const tabPanel = document.getElementById('panelAgent');
+  const expandLabel = document.getElementById('agentExpandLabel');
+  const expandBtn = document.getElementById('agentExpandBtn');
+  if (!inner || !dock || !tabPanel) return;
+  if (mode === 'tab') {
+    tabPanel.appendChild(inner);
+    dock.classList.add('dock-hidden');
+    if (expandLabel) expandLabel.textContent = (window.PHAKTS_I18N && PHAKTS_I18N.t('agent_reduce', null, 'Réduire')) || 'Réduire';
+    if (expandBtn) expandBtn.setAttribute('onclick', "toggleAgentExpand()");
+  } else {
+    dock.appendChild(inner);
+    try { if (localStorage.getItem('phakts_agent_dock') !== 'closed') dock.classList.remove('dock-hidden'); } catch (_) { dock.classList.remove('dock-hidden'); }
+    if (expandLabel) expandLabel.textContent = (window.PHAKTS_I18N && PHAKTS_I18N.t('agent_expand', null, 'Agrandir')) || 'Agrandir';
+  }
+}
+
+/** Bouton ⤢/⤡ du panneau : bascule entre vue docquée et onglet Agent IA plein panneau. */
+function toggleAgentExpand() {
+  if (currentTabName === 'agent') {
+    switchTabById(lastNonAgentTab || 'input');
+  } else {
+    switchTabById('agent');
+  }
+}
+
+function toggleAgentDock() {
+  const dock = document.getElementById('agentDock');
+  if (!dock) return;
+  const hidden = dock.classList.toggle('dock-hidden');
+  try { localStorage.setItem('phakts_agent_dock', hidden ? 'closed' : 'open'); } catch (_) {}
+}
+
+/** Hauteur réelle de header+barre d'onglets (variable, flex-wrap) → offset de
+ * collage du panneau docké, recalculé au chargement et au redimensionnement. */
+function updateDockOffset() {
+  const header = document.querySelector('header');
+  const tabs = document.querySelector('.tabs');
+  const h = (header ? header.offsetHeight : 0) + (tabs ? tabs.offsetHeight : 0);
+  document.documentElement.style.setProperty('--dock-top', (h + 12) + 'px');
+}
+
+function initAgentDock() {
+  let pref = null;
+  try { pref = localStorage.getItem('phakts_agent_dock'); } catch (_) {}
+  const dock = document.getElementById('agentDock');
+  if (dock) dock.classList.toggle('dock-hidden', pref ? pref === 'closed' : window.innerWidth <= 960);
+  updateDockOffset();
+  window.addEventListener('resize', updateDockOffset);
+}
+
+/** Résumé du contenu de l'onglet courant, pour le joindre (sur confirmation
+ * visible de l'utilisateur — la puce peut être retirée) au prochain message
+ * envoyé à l'Agent IA. Plafonné en taille, jamais envoyé silencieusement. */
+// Le LIBELLÉ de la puce (affiché à l'utilisateur) suit la langue choisie en
+// réutilisant les clés de traduction déjà posées sur les onglets ; le RÉSUMÉ
+// envoyé à l'IA reste en français dans les deux langues (donnée interne pour
+// le modèle, pas de l'habillage d'écran — l'IA comprend le français aussi
+// bien en session EN qu'en session FR).
+const _tabLabel = (key, fallback) => (window.PHAKTS_I18N ? PHAKTS_I18N.t(key, null, fallback) : fallback);
+
+function buildCodificationContextSummary() {
+  const el = document.getElementById('questionsInput');
+  const txt = el ? (el.value || '').trim() : '';
+  if (!txt) return null;
+  return { label: _tabLabel('tab_codification', 'Codification'), summary: txt.length > 3000 ? txt.slice(0, 3000) + '\n…' : txt };
+}
+function buildResultsContextSummary() {
+  if (!results || !results.length) return null;
+  const lines = results.slice(0, 60).map((r, i) => `${i + 1}. ${r.libelle} → ${r.pf_question}${r.pf_modalites ? ' | ' + r.pf_modalites : ''}`);
+  let txt = lines.join('\n');
+  if (txt.length > 4000) txt = txt.slice(0, 4000) + '\n…';
+  if (results.length > 60) txt += `\n… (${results.length - 60} ligne(s) supplémentaire(s) non montrée(s))`;
+  return { label: `${_tabLabel('tab_resultats', 'Résultats')} (${results.length})`, summary: txt };
+}
+function buildCorrectionContextSummary() {
+  if (typeof corr === 'undefined' || !corr || !corr.sheets || !corr.sheets.length) return null;
+  const t = corrTotals();
+  const openFindings = [];
+  corr.sheets.forEach(sh => (sh.res && sh.res.findings || []).forEach(f => { if (!f.applied) openFindings.push(f); }));
+  const lines = openFindings.slice(0, 20).map(f => `- [${f.severity}] ${f.message}`);
+  let txt = `${t.total} question(s) auditées · ${t.conformes} conformes · ${t.corriges} corrigées · ${t.aValider} à valider\n` + lines.join('\n');
+  if (openFindings.length > 20) txt += `\n… (${openFindings.length - 20} constat(s) supplémentaire(s) non montré(s))`;
+  return { label: `${_tabLabel('tab_correction', 'Correction DPF')} (${t.aValider})`, summary: txt };
+}
+function buildGrammarContextSummary() {
+  const nLists = (typeof dpfListes !== 'undefined' && dpfListes ? dpfListes.length : 0);
+  const nAbbr = (typeof dpfAbreviations !== 'undefined' && dpfAbreviations ? dpfAbreviations.length : 0);
+  if (!nLists && !nAbbr) return null;
+  return { label: `${_tabLabel('tab_grammar', 'Dictionnaire DPF')} (${nLists})`, summary: `${nLists} liste(s) de modalités, ${nAbbr} abréviation(s) chargées dans le DPF.` };
+}
+function currentTabContextSummary() {
+  switch (currentTabName) {
+    case 'input': return buildCodificationContextSummary();
+    case 'results': return buildResultsContextSummary();
+    case 'correction': return buildCorrectionContextSummary();
+    case 'grammar': return buildGrammarContextSummary();
+    default: return null;
+  }
+}
+
+function updateAgentContextChip() {
+  agentContextDismissed = false;
+  agentCurrentContext = currentTabContextSummary();
+  const chip = document.getElementById('agentContextChip');
+  if (!chip) return;
+  if (!agentCurrentContext) { chip.style.display = 'none'; chip.innerHTML = ''; return; }
+  chip.style.display = 'flex';
+  chip.innerHTML = '<span>📎 ' + (window.PHAKTS_I18N ? PHAKTS_I18N.t('agent_context_label', { label: agentCurrentContext.label }, 'Contexte : ' + agentCurrentContext.label) : 'Contexte : ' + agentCurrentContext.label) + '</span>' +
+    '<button type="button" onclick="dismissAgentContext()" title="Retirer ce contexte">✕</button>';
+}
+function dismissAgentContext() {
+  agentContextDismissed = true;
+  const chip = document.getElementById('agentContextChip');
+  if (chip) { chip.style.display = 'none'; chip.innerHTML = ''; }
 }
 
 function refreshAgentDpfCount() {
@@ -2460,7 +2645,14 @@ async function sendToAgent() {
     const resp = await apiFetch('/api/agent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: agentMessages, autoSave, factum: currentFactum() }),
+      body: JSON.stringify({
+        messages: agentMessages, autoSave, factum: currentFactum(),
+        // Contexte de l'onglet courant (puce visible au-dessus de la saisie) —
+        // jamais envoyé si l'utilisateur l'a retirée (dismissAgentContext()).
+        tabContext: (!agentContextDismissed && agentCurrentContext)
+          ? { tab: agentCurrentContext.label, summary: agentCurrentContext.summary }
+          : undefined,
+      }),
     });
     if (!resp.ok) {
       let data = {};
@@ -2664,6 +2856,8 @@ function agentInsertSample(kind) {
 
 // ─── Tab Management ───────────────────────────────────────────────────────────
 function switchTab(name, btn) {
+  if (currentTabName !== 'agent') lastNonAgentTab = currentTabName;
+  currentTabName = name;
   ['input','editor','upload','results','xlsform','qcodif','correction','agent','grammar','analyse'].forEach(p => {
     const el = document.getElementById('panel' + p.charAt(0).toUpperCase() + p.slice(1));
     if (el) el.style.display = 'none';
@@ -2673,7 +2867,9 @@ function switchTab(name, btn) {
   if (target) target.style.display = 'block';
   btn.classList.add('active');
   if (name === 'analyse') ensureSpadLoaded();
-  if (name === 'agent') ensureAgentInit();
+  ensureAgentInit();
+  moveAgentPanel(name === 'agent' ? 'tab' : 'dock');
+  updateAgentContextChip();
   if (name === 'xlsform') { try { renderXlsformPreview(); } catch (_) {} }
   if (name === 'correction') { try { corrRenderReference(); } catch (_) {} }
   if (name === 'grammar') { try { renderLearnedDPF(); } catch (_) {} try { renderDpfRules(); } catch (_) {} try { renderAdminReferentiel(); } catch (_) {} }
@@ -4648,6 +4844,11 @@ document.addEventListener('DOMContentLoaded', () => {
     renderFactumBadge();
   }
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFactumBuilder(); });
+  // Panneau IA permanent : visible dès le chargement (docké), pas seulement
+  // à la première visite de l'onglet Agent IA comme avant.
+  ensureAgentInit();
+  initAgentDock();
+  updateAgentContextChip();
 });
 
 // ─── API Communication ───────────────────────────────────────────────────────

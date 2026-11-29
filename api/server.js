@@ -1267,7 +1267,7 @@ app.post("/api/codify", async (req, res) => {
  * - Si autoSave === true, les items extraits sont écrits dans le DPF (learned).
  */
 app.post("/api/agent", async (req, res) => {
-  const { messages, autoSave, factum } = req.body;
+  const { messages, autoSave, factum, tabContext } = req.body;
   if (!Array.isArray(messages) || !messages.length) {
     return res.status(400).json({ error: "Le champ 'messages' doit être un tableau non vide." });
   }
@@ -1313,7 +1313,15 @@ patron est utile, puis émets-le dans un bloc JSON.
 RÈGLE ABSOLUE : tout bloc JSON que tu émets doit respecter strictement la
 grammaire PHAKTS (\`Radical__TYPE!contrainte\`, Snake_Case, listes terminées
 par \`_\`, modalités séparées par \`,\` pour select_one ou \`|\` pour
-select_multiple). N'invente jamais de syntaxe hors grammaire.`;
+select_multiple). N'invente jamais de syntaxe hors grammaire.`
+    // Contexte de l'onglet actuellement ouvert dans PHAKTS Studio, fourni par
+    // le panneau IA permanent (voir PHAKTS·STUDIO.html::currentTabContextSummary).
+    // Jamais stocké (ni DPF, ni fichier) : ajouté au prompt système pour CET
+    // appel uniquement, comme l'injection du catalogue DPF/exemples appris
+    // ci-dessus dans buildAugmentedPrompt() — même principe, portée plus courte.
+    + (tabContext && typeof tabContext === 'object' && String(tabContext.summary || '').trim()
+        ? `\n\nCONTEXTE DE L'ONGLET ACTUELLEMENT OUVERT PAR L'UTILISATEUR (« ${String(tabContext.tab || '').slice(0, 80)} ») — fourni pour cet échange uniquement, jamais enregistré :\n${String(tabContext.summary || '').slice(0, 4000)}`
+        : '');
 
   try {
     let message;
