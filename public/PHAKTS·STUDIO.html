@@ -468,6 +468,13 @@
   tr.odd  { background: var(--bg); }
 
   .td-num { color: var(--text3); text-align: center; font-family: var(--mono); width: 40px; }
+  .td-num-clickable { cursor: pointer; border-radius: 4px; }
+  .td-num-clickable:hover { background: var(--accent); color: #fff; }
+  .move-to-input {
+    width: 38px; background: var(--bg2); border: 1px solid var(--accent);
+    border-radius: 5px; padding: 3px 4px; color: var(--text);
+    font-size: 12px; font-family: var(--mono); outline: none; text-align: center;
+  }
   .td-code { font-family: var(--mono); color: var(--accent2); font-size: 11px; word-break: break-all; }
   .td-modal { font-size: 11px; color: #86efac; word-break: break-all; }
   .td-actions { text-align: center; white-space: nowrap; }
@@ -1885,6 +1892,7 @@
 // ─── State ────────────────────────────────────────────────────────────────────
 let results = [];
 let editingIdx = -1;
+let movingIdx = -1; // index de la ligne dont le numéro est en cours de saisie (déplacement vers une position)
 let isApiAvailable = false;
 let deferredInstallPrompt = null;
 let pdfJsLoadPromise = null;
@@ -3749,6 +3757,18 @@ function renderTable() {
     const isLearned = learnedSet.has(i);
     if (isLearned) tr.classList.add('learned-row');
 
+    // La confirmation ne part JAMAIS sur blur (onblur n'annule que) : un blur
+    // déclenché par le réaffichage du tableau depuis confirmMoveTo() lui-même
+    // (l'input perd le focus puisqu'il est retiré du DOM par renderTable())
+    // rappellerait confirmMoveTo() une seconde fois et déplacerait la ligne
+    // deux fois de suite — bug constaté en testant en direct. Seule une
+    // touche Entrée explicite confirme, comme le bouton ✓ de saveEdit().
+    const numCell = movingIdx === i
+      ? `<td class="td-num"><input type="number" id="moveToInput" class="move-to-input" min="1" max="${results.length}" value="${i+1}"
+           onkeydown="if(event.key==='Enter'){confirmMoveTo(${i})}else if(event.key==='Escape'){event.preventDefault();cancelMoveTo();}"
+           onblur="cancelMoveTo()"/></td>`
+      : `<td class="td-num td-num-clickable" onclick="startMoveTo(${i})" title="${esc(tr18('btn_move_to_title', null, 'Cliquer pour déplacer cette ligne vers une position précise'))}">${i+1}</td>`;
+
     if (isEditing) {
       tr.innerHTML = `
         <td class="td-num">${i+1}</td>
@@ -3764,7 +3784,7 @@ function renderTable() {
         </td>`;
     } else {
       tr.innerHTML = `
-        <td class="td-num">${i+1}</td>
+        ${numCell}
         <td>${esc(r.libelle)}</td>
         <td class="td-code">${esc(r.pf_question)}</td>
         <td class="td-modal">${r.pf_modalites ? esc(r.pf_modalites) : (adminRefDisplayHint(r.pf_question) ? '<span style="opacity:.65;font-style:italic">' + esc(adminRefDisplayHint(r.pf_question)) + '</span>' : '')}</td>
@@ -3896,7 +3916,7 @@ function loadLearnedExamples() {
   } catch (_) {}
 }
 
-function startEdit(i) { editingIdx = i; renderTable(); }
+function startEdit(i) { editingIdx = i; movingIdx = -1; renderTable(); }
 function saveEdit(i) {
   results[i] = {
     libelle:      document.getElementById('ei_lib').value,
@@ -3927,9 +3947,130 @@ function moveRow(i, delta) {
   learnedSet.delete(i); learnedSet.delete(j);
   if (wasJ) learnedSet.add(i);
   if (wasI) learnedSet.add(j);
+  renumberResultsAfterMove();
   editingIdx = -1;
   renderTable();
   persistResults();
+}
+
+/** Ouvre la saisie du numéro cible (clic sur le numéro de ligne, cf. moveRowToPosition). */
+function startMoveTo(i) {
+  movingIdx = i;
+  editingIdx = -1;
+  renderTable();
+  setTimeout(() => {
+    const el = document.getElementById('moveToInput');
+    if (el) { el.focus(); el.select(); }
+  }, 0);
+}
+function cancelMoveTo() { movingIdx = -1; renderTable(); }
+function confirmMoveTo(i) {
+  const el = document.getElementById('moveToInput');
+  const raw = el ? el.value : '';
+  movingIdx = -1;
+  const target = parseInt(raw, 10);
+  if (!raw || isNaN(target) || target < 1 || target > results.length) { renderTable(); return; }
+  moveRowToPosition(i, target - 1);
+}
+
+/**
+ * Déplace la ligne `from` directement à la position `to` (0-based), en une
+ * seule opération — contrairement à moveRow() qui n'avance que d'un cran.
+ * Demande explicite de l'utilisateur (2026-11-30) : « ajouter une manière de
+ * saisir la ligne et de la déplacer là où on veut avec une correction
+ * automatique du numéro de la question ».
+ */
+function moveRowToPosition(from, to) {
+  if (from < 0 || from >= results.length || to < 0 || to >= results.length || from === to) {
+    renderTable();
+    return;
+  }
+  // learnedSet suit la position, pas l'identité de la ligne (même principe
+  // que moveRow, mais le déplacement peut ici franchir plusieurs rangs d'un
+  // coup) : on applique la même permutation à un tableau d'indices
+  // d'origine pour retrouver la nouvelle position de chaque ligne mémorisée.
+  const order = results.map((_, idx) => idx);
+  const [item] = results.splice(from, 1);
+  results.splice(to, 0, item);
+  const [movedOld] = order.splice(from, 1);
+  order.splice(to, 0, movedOld);
+  const newLearned = new Set();
+  order.forEach((oldIdx, newIdx) => { if (learnedSet.has(oldIdx)) newLearned.add(newIdx); });
+  learnedSet = newLearned;
+
+  renumberResultsAfterMove();
+  editingIdx = -1;
+  renderTable();
+  persistResults();
+}
+
+// Préfixe « Lettre+Chiffres. » reconnu pour la renumérotation (ex. « A9. »).
+// Volontairement plus strict que le préfixe toléré en lecture ailleurs dans
+// ce fichier ([a-z]\d+[a-z]?\.) : un numéro à sous-lettre (« C6a. »/« C6b. »)
+// désigne en général deux sous-questions SIBLING du même numéro logique —
+// les renuméroter individuellement casserait cet appariement. On préfère
+// donc laisser ces lignes-là totalement intactes plutôt que de mal faire.
+const RESULTS_RENUMBER_PREFIX_RE = /^([A-Za-z])(\d+)\.\s*/;
+
+/**
+ * Renumérote séquentiellement les libellés « Lettre+N. » après un
+ * déplacement de ligne (décision de l'utilisateur, 2026-11-30 : « Renumériter
+ * tout le questionnaire » — chaque ligne garde la lettre de section de son
+ * nouvel emplacement). Une ligne isolée au milieu d'une série d'une AUTRE
+ * lettre (ex. une ligne « B » tombée au milieu de la série « A » après un
+ * déplacement) adopte la lettre de cette série — « B? » au milieu des A
+ * redevient « A? », les suivantes se décalent — alors qu'une VRAIE nouvelle
+ * section (≥2 lignes consécutives de la même nouvelle lettre) reste
+ * reconnue comme telle et garde sa propre lettre.
+ * Jamais touché : `pf_question` (le code reste intact, seul le texte du
+ * libellé change) ; les libellés sans préfixe reconnu (ex. « C6a. » avec
+ * sous-lettre, voir RESULTS_RENUMBER_PREFIX_RE) sont laissés tels quels et
+ * n'interrompent pas la continuité d'une série pour les lignes voisines.
+ *
+ * Limite connue et acceptée : une section qui ne comporte réellement qu'UNE
+ * seule question sera, elle aussi, traitée comme une ligne égarée et
+ * fusionnée dans la série précédente — compromis inévitable d'une détection
+ * purement positionnelle, sans modèle explicite des sections.
+ */
+function renumberResultsAfterMove() {
+  const entries = []; // { idx, letter }
+  results.forEach((r, idx) => {
+    const m = RESULTS_RENUMBER_PREFIX_RE.exec(r.libelle || '');
+    if (m) entries.push({ idx, letter: m[1].toUpperCase() });
+  });
+  if (!entries.length) return;
+
+  // Regroupe en séries consécutives de même lettre.
+  const runs = [];
+  entries.forEach(e => {
+    const last = runs[runs.length - 1];
+    if (last && last.letter === e.letter) last.items.push(e);
+    else runs.push({ letter: e.letter, items: [e] });
+  });
+
+  // Une série isolée (une seule ligne) adopte la lettre de la série
+  // précédente — ce n'est pas une vraie section, juste une ligne égarée.
+  for (let k = 1; k < runs.length; k++) {
+    if (runs[k].items.length === 1) runs[k].letter = runs[k - 1].letter;
+  }
+
+  // Refusionne les séries devenues adjacentes avec la même lettre.
+  const merged = [];
+  runs.forEach(r => {
+    const last = merged[merged.length - 1];
+    if (last && last.letter === r.letter) last.items.push(...r.items);
+    else merged.push({ letter: r.letter, items: r.items.slice() });
+  });
+
+  // Numérote séquentiellement à l'intérieur de chaque série finale.
+  merged.forEach(run => {
+    run.items.forEach((e, i) => {
+      const r = results[e.idx];
+      const m = RESULTS_RENUMBER_PREFIX_RE.exec(r.libelle || '');
+      const rest = r.libelle.slice(m[0].length);
+      r.libelle = `${run.letter}${i + 1}. ${rest}`;
+    });
+  });
 }
 
 /**

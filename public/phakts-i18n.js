@@ -180,6 +180,7 @@
       btn_delete: 'Delete',
       btn_move_up: 'Move up',
       btn_move_down: 'Move down',
+      btn_move_to_title: 'Click to move this row to a specific position',
       results_vars_coded: 'variables coded',
       results_dpf_genesis_title: 'Variables of this questionnaire in the DPF-2 sheet format, with Factum and short code, for submission to the DPF Committee',
       results_xlsform_transform_title: 'View the XLSForm generated for KoboToolbox before downloading or deploying it',
