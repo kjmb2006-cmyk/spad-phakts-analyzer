@@ -2583,7 +2583,12 @@ function _actionCard(action) {
   let applyFn = null; // () => {ok:boolean, msg?:string} — défini ci-dessous selon tab+op
 
   if (action.tab === 'results' && (action.op === 'update' || action.op === 'delete')) {
-    const idx = Number(action.index);
+    // action.index est le numéro de ligne tel qu'affiché dans le contexte envoyé
+    // à l'IA (1-based, « 9. A9. … » → index=9) — jamais un index de tableau JS
+    // (0-based) directement : l'IA a tendance à confondre les deux (bug trouvé
+    // en testant en direct contre /api/agent, 2026-11-30 — Claude proposait
+    // index=9 pour la 9e ligne d'un tableau de 9 éléments, hors limites).
+    const idx = Number(action.index) - 1;
     const live = Array.isArray(results) ? results[idx] : null;
     const expectCode = action.before && action.before.pf_question;
     const expectLib = action.before && action.before.libelle;

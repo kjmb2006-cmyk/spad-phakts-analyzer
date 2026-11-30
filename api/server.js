@@ -1351,6 +1351,9 @@ Règles strictes pour "actions" :
 - "index"/"before" (Résultats) et "findingId" (Correction DPF) doivent venir
   EXACTEMENT du contexte de l'onglet fourni plus bas — jamais inventés ni
   recalculés.
+- "index" (Résultats) = EXACTEMENT le numéro affiché en tête de chaque ligne
+  du contexte (« 9. A9. … » → "index":9), PAS un index de tableau JavaScript
+  (base 0). Ne retire jamais 1 toi-même — c'est fait côté client.
 - Correction DPF : **jamais** de "pf_question"/"pf_modalites" dans une
   action — le moteur d'audit a déjà calculé la correction, tu ne fais
   qu'accepter/rejeter un "findingId" déjà listé dans le contexte.

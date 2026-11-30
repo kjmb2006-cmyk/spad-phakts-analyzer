@@ -1,4 +1,4 @@
-const CACHE_NAME = 'phakts-studio-v39';
+const CACHE_NAME = 'phakts-studio-v40';
 const APP_SHELL = [
   './PHAKTS\u00b7STUDIO.html',
   './phakts-core.js',
@@ -65,10 +65,13 @@ self.addEventListener('fetch', event => {
       }
     }
 
-    // Grammaire PHAKTS, audit DPF et registre des variables : network-first comme la
-    // page, sinon une r\u00e8gle mise \u00e0 jour sur le serveur resterait masqu\u00e9e par
-    // l'ancienne copie en cache.
-    if (/\/(phakts-core|phakts-audit|dpf-registry)\.js$/.test(url.pathname)) {
+    // Grammaire PHAKTS, audit DPF, registre des variables et dictionnaire
+    // i18n : network-first comme la page, sinon une r\u00e8gle ou une traduction
+    // mise \u00e0 jour sur le serveur resterait masqu\u00e9e par l'ancienne copie en
+    // cache (v\u00e9cu : phakts-i18n.js servait une version p\u00e9rim\u00e9e malgr\u00e9 un
+    // rechargement avec param\u00e8tre anti-cache sur la page, tant que lui restait
+    // en cache-d'abord ci-dessous).
+    if (/\/(phakts-core|phakts-audit|dpf-registry|phakts-i18n)\.js$/.test(url.pathname)) {
       try {
         const resp = await fetch(event.request);
         if (resp.ok) cache.put(event.request, resp.clone());
