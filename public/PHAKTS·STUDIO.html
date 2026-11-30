@@ -2588,6 +2588,72 @@ function _actionCard(action) {
   btnIgnore.style.cssText = 'padding:4px 12px;font-size:11px';
   btnIgnore.textContent = t18('agent_btn_ignore', null, '✕ Ignorer');
 
+  // ── « ✎ Affiner » — dialogue qui corrige CETTE proposition sans repartir
+  // de zéro (demande explicite de l'utilisateur, 2026-11-30). On réutilise
+  // le fil de conversation existant (agentMessages) : le message envoyé au
+  // serveur embarque le JSON exact de la proposition + la consigne, pour que
+  // l'IA corrige la MÊME ligne/le MÊME constat plutôt que d'en reproposer un
+  // autre au hasard (voir l'instruction système dédiée, api/server.js). La
+  // bulle affichée à l'utilisateur, elle, reste lisible (jamais le JSON brut).
+  const btnRefine = document.createElement('button');
+  btnRefine.className = 'btn-ghost';
+  btnRefine.style.cssText = 'padding:4px 12px;font-size:11px';
+  btnRefine.textContent = t18('agent_btn_refine', null, '✎ Affiner');
+
+  const refinePanel = document.createElement('div');
+  refinePanel.style.cssText = 'display:none;margin-top:8px;gap:6px;flex-direction:column';
+  const refineTextarea = document.createElement('textarea');
+  refineTextarea.rows = 2;
+  refineTextarea.placeholder = t18('agent_refine_placeholder', null, 'Précise ce que tu veux changer…');
+  refineTextarea.style.cssText = 'width:100%;background:var(--bg2);border:1px solid var(--accent);border-radius:6px;padding:6px 8px;color:var(--text);font-size:12px;font-family:var(--sans);outline:none;resize:vertical';
+  const refineBtnRow = document.createElement('div');
+  refineBtnRow.style.cssText = 'display:flex;gap:8px';
+  const btnRefineSend = document.createElement('button');
+  btnRefineSend.className = 'btn-add';
+  btnRefineSend.style.cssText = 'padding:4px 12px;font-size:11px';
+  btnRefineSend.textContent = t18('agent_btn_refine_send', null, '↪ Envoyer');
+  const btnRefineCancel = document.createElement('button');
+  btnRefineCancel.className = 'btn-ghost';
+  btnRefineCancel.style.cssText = 'padding:4px 12px;font-size:11px';
+  btnRefineCancel.textContent = t18('agent_btn_refine_cancel', null, 'Annuler');
+  refineBtnRow.appendChild(btnRefineSend);
+  refineBtnRow.appendChild(btnRefineCancel);
+  refinePanel.appendChild(refineTextarea);
+  refinePanel.appendChild(refineBtnRow);
+
+  btnRefine.addEventListener('click', () => {
+    const open = refinePanel.style.display !== 'none';
+    refinePanel.style.display = open ? 'none' : 'flex';
+    if (!open) refineTextarea.focus();
+  });
+  btnRefineCancel.addEventListener('click', () => {
+    refinePanel.style.display = 'none';
+    refineTextarea.value = '';
+  });
+  const submitRefine = () => {
+    const instr = refineTextarea.value.trim();
+    if (!instr) return;
+    // Cette carte devient obsolète dès l'envoi de la demande : la version
+    // corrigée arrivera dans un nouveau message (comme toute réponse de
+    // l'agent) — jamais d'application silencieuse de l'ancienne proposition
+    // pendant qu'une correction est en cours.
+    btnApply.disabled = true; btnIgnore.disabled = true; btnRefine.disabled = true;
+    btnRefineSend.disabled = true; refineTextarea.disabled = true;
+    const supersededNote = document.createElement('div');
+    supersededNote.style.cssText = 'font-size:10.5px;color:var(--text3);margin-top:6px;font-style:italic';
+    supersededNote.textContent = t18('agent_action_superseded', null, "↻ Demande d'affinage envoyée — voir la nouvelle proposition ci-dessous.");
+    card.appendChild(supersededNote);
+
+    const label = head.textContent.replace(/^\S+\s*/, ''); // retire l'emoji de tête, garde le libellé lisible
+    const apiText = `[Affiner une proposition]\nProposition précédente (à corriger, pas à reproposer telle quelle) :\n${JSON.stringify(action)}\nConsigne de l'utilisateur : ${instr}`;
+    const displayText = `✎ ${t18('agent_refine_display_prefix', null, 'Affiner')} « ${label} » : ${instr}`;
+    sendAgentTurn(apiText, displayText);
+  };
+  btnRefineSend.addEventListener('click', submitRefine);
+  refineTextarea.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitRefine(); }
+  });
+
   let applyFn = null; // () => {ok:boolean, msg?:string} — défini ci-dessous selon tab+op
 
   if (action.tab === 'results' && (action.op === 'update' || action.op === 'delete')) {
@@ -2734,20 +2800,36 @@ function _actionCard(action) {
     });
     btnRow.appendChild(btnApply);
     btnRow.appendChild(btnIgnore);
+    btnRow.appendChild(btnRefine);
     card.appendChild(btnRow);
+    card.appendChild(refinePanel);
   }
   return card;
 }
 
 async function sendToAgent() {
   const input = document.getElementById('agentInput');
-  const btn   = document.getElementById('agentSendBtn');
   if (!input) return;
   const text = (input.value || '').trim();
   if (!text) return;
   input.value = '';
-  addAgentMessage('user', text);
-  agentMessages.push({ role: 'user', content: text });
+  await sendAgentTurn(text, text);
+}
+
+/**
+ * Envoie un tour de conversation à l'agent. `apiText` est ce qui part
+ * réellement au serveur/à l'IA (peut contenir du contexte technique, ex. le
+ * JSON d'une proposition à affiner) ; `displayText` est ce qu'affiche la
+ * bulle utilisateur (toujours lisible, jamais le JSON brut). Pour un envoi
+ * normal depuis la zone de saisie, les deux sont identiques (voir
+ * sendToAgent() ci-dessus) ; pour « ✎ Affiner » une carte d'action, ils
+ * diffèrent (voir _actionCard()).
+ */
+async function sendAgentTurn(apiText, displayText) {
+  const btn = document.getElementById('agentSendBtn');
+  addAgentMessage('user', displayText);
+  agentMessages.push({ role: 'user', content: apiText });
+  const text = apiText;
 
   if (!isApiAvailable) {
     // ── Mode hors ligne — réponse intelligente, tout en INLINE (pas de dépendance externe) ──

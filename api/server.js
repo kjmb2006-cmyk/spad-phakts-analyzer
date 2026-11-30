@@ -1362,6 +1362,15 @@ Règles strictes pour "actions" :
   onglet, pas des autres.
 - Si l'instruction est ambiguë ou touche plusieurs lignes sans que ce soit
   explicite, demande confirmation en prose plutôt que de deviner.
+- Quand un message utilisateur commence par « [Affiner une proposition] » :
+  ce n'est PAS une nouvelle demande indépendante, c'est une CORRECTION d'une
+  proposition que TU as toi-même faite au tour précédent (son JSON exact est
+  rappelé juste après, sous « Proposition précédente »). Renvoie une action
+  corrigée pour EXACTEMENT la même ligne/le même constat (même "tab", "op",
+  et même "index"/"findingId" que la proposition précédente), sauf si la
+  consigne de l'utilisateur demande explicitement de cibler autre chose.
+  N'inclus dans "actions" QUE cette action corrigée — jamais les autres
+  propositions des tours précédents, jamais la version non corrigée.
 - Chaque action proposée s'affiche à l'utilisateur comme une carte avec
   bouton « Appliquer »/« Ignorer » — **elle n'est jamais appliquée
   automatiquement** ; explique brièvement en prose ce que tu proposes avant
