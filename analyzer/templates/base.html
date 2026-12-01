@@ -467,6 +467,37 @@
 </div>
 <!-- ── FIN MODALE KOBO ── -->
 
+<!-- ══════════════════════════════════════════════════════
+     AGENT IA PHAKTS — bulle flottante (questions de codification
+     PHAKTS ; pour analyser les données chargées, voir l'Assistant IA
+     / SPAD AI Copilot ci-dessus — rôle volontairement différent, pour
+     ne jamais confondre les deux assistants)
+══════════════════════════════════════════════════════ -->
+<button type="button" id="phaktsAgentBubble"
+        class="phakts-agent-bubble{{ ' phakts-agent-bubble-disabled' if not phakts_agent_available else '' }}"
+        title="{{ _('Agent IA PHAKTS — questions de codification (pas une analyse de vos données)') if phakts_agent_available else _('Agent IA PHAKTS indisponible — non configuré sur ce serveur') }}">
+  🤖
+</button>
+
+<div id="phaktsAgentPanel" class="phakts-agent-panel d-none">
+  <div class="phakts-agent-panel-header">
+    <div>
+      <div class="fw-bold">🤖 {{ _('Agent IA PHAKTS') }}</div>
+      <div class="small opacity-75">{{ _("Questions de codification — pour analyser vos données, utilisez l'Assistant IA") }}</div>
+    </div>
+    <button type="button" id="phaktsAgentClose" class="btn-close btn-close-white" aria-label="{{ _('Fermer') }}"></button>
+  </div>
+  <div id="phaktsAgentMessages" class="phakts-agent-panel-messages"></div>
+  <div id="phaktsAgentThinking" class="phakts-agent-panel-thinking d-none">
+    <span class="spinner-border spinner-border-sm"></span> {{ _('Réflexion…') }}
+  </div>
+  <form id="phaktsAgentForm" class="phakts-agent-panel-form">
+    <textarea id="phaktsAgentInput" rows="1" placeholder="{{ _('Ex. : Comment coder une question oui/non sur l\'accès à l\'eau ?') }}"></textarea>
+    <button type="submit" class="btn btn-sm phakts-agent-send" title="{{ _('Envoyer') }}"><i class="bi bi-send-fill"></i></button>
+  </form>
+</div>
+<!-- ── FIN AGENT IA PHAKTS ── -->
+
 <style>
 /* Bouton topbar KoboToolbox */
 .btn-kobo-connected {
@@ -508,6 +539,55 @@
 }
 .kobo-dot.connected    { background: #17A589; }
 .kobo-dot.disconnected { background: #CBD5E0; }
+
+/* Agent IA PHAKTS — bulle flottante + panneau */
+.phakts-agent-bubble {
+  position: fixed; right: 24px; bottom: 24px; z-index: 1045;
+  width: 56px; height: 56px; border-radius: 50%;
+  background: linear-gradient(135deg,#1A5276,#6f42c1);
+  color: #fff; font-size: 26px; border: none;
+  box-shadow: 0 4px 16px rgba(0,0,0,.25);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: transform .15s;
+}
+.phakts-agent-bubble:hover { transform: scale(1.07); }
+.phakts-agent-bubble-disabled { opacity: .45; cursor: not-allowed; }
+.phakts-agent-bubble-disabled:hover { transform: none; }
+
+.phakts-agent-panel {
+  position: fixed; right: 24px; bottom: 92px; z-index: 1045;
+  width: 360px; max-width: calc(100vw - 32px);
+  height: 480px; max-height: calc(100vh - 140px);
+  background: #fff; border-radius: 14px; overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0,0,0,.28);
+  display: flex; flex-direction: column;
+}
+.phakts-agent-panel-header {
+  background: linear-gradient(135deg,#1A5276,#6f42c1); color: #fff;
+  padding: 12px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+}
+.phakts-agent-panel-messages {
+  flex: 1; overflow-y: auto; padding: 12px; background: #f4f6f9;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.phakts-agent-panel-thinking {
+  padding: 6px 14px; font-size: .8rem; color: #6f42c1; background: #fff;
+}
+.phakts-agent-panel-form {
+  display: flex; gap: 8px; padding: 10px; border-top: 1px solid #e2e8f0; background: #fff;
+}
+.phakts-agent-panel-form textarea {
+  flex: 1; resize: none; border: 1px solid #cbd5e0; border-radius: 8px;
+  padding: 7px 10px; font-size: .85rem; max-height: 90px;
+}
+.phakts-agent-send {
+  background: linear-gradient(135deg,#1A5276,#6f42c1); color: #fff; border: none;
+  border-radius: 8px; padding: 0 14px;
+}
+@media (max-width: 480px) {
+  .phakts-agent-panel { right: 12px; left: 12px; width: auto; bottom: 84px; }
+  .phakts-agent-bubble { right: 16px; bottom: 16px; }
+}
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -629,6 +709,153 @@ function smartBack(fallbackUrl) {
     if (timers.has(input)) clearTimeout(timers.get(input));
     timers.set(input, setTimeout(() => persist(input), 600));
   });
+})();
+</script>
+
+<!-- ── Agent IA PHAKTS — bulle flottante ──────────────────────────────── -->
+<script>
+(function() {
+  var bubble   = document.getElementById('phaktsAgentBubble');
+  var panel    = document.getElementById('phaktsAgentPanel');
+  var closeBtn = document.getElementById('phaktsAgentClose');
+  var messages = document.getElementById('phaktsAgentMessages');
+  var thinking = document.getElementById('phaktsAgentThinking');
+  var form     = document.getElementById('phaktsAgentForm');
+  var input    = document.getElementById('phaktsAgentInput');
+  if (!bubble || !panel) return;
+
+  var AGENT_DISABLED = bubble.classList.contains('phakts-agent-bubble-disabled');
+  var I18N = {
+    you: {{ _('Vous') | tojson }},
+    error: {{ _('❌ Erreur :') | tojson }},
+    networkError: {{ _('❌ Erreur réseau : impossible de joindre le serveur.') | tojson }},
+    needsConfig: {{ _("Cette fonctionnalité doit être activée par un administrateur (variable PHAKTS_API_TOKEN côté serveur).") | tojson }},
+    greeting: {{ _("Bonjour, je suis l'Agent IA Expert PHAKTS. Posez-moi vos questions sur la codification PHAKTS (grammaire, choix de type, Skip Logic…).") | tojson }}
+  };
+  var history = [];
+  var greeted = false;
+
+  function escapeHtml(text) {
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // Formatage minimal, sans marked.js/DOMPurify (ces deux scripts ne sont
+  // chargés nulle part ailleurs dans base.html — les ajouter globalement
+  // sur TOUTES les pages de l'app pour ce seul widget serait disproportionné,
+  // voir le plan). Échappement HTML d'abord (le contenu vient d'un modèle
+  // de langage, jamais injecté tel quel), puis **gras**/*italique*/`code`.
+  // Vérifié en direct contre un vrai questionnaire : les réponses de l'IA
+  // utilisent aussi ### titres, listes à puces (- / *) et --- de séparation
+  // — gérés ligne à ligne, le marqueur de puce étant retiré AVANT le
+  // formatage en ligne pour qu'il ne soit jamais pris pour un *italique*.
+  function formatInline(text) {
+    var out = escapeHtml(text);
+    out = out.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+    out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    return out;
+  }
+  function renderSimple(content) {
+    var lines = String(content).split('\n').map(function(rawLine) {
+      var h = rawLine.match(/^#{1,6}\s+(.+)$/);
+      if (h) return '<strong>' + formatInline(h[1]) + '</strong>';
+      if (/^-{3,}$/.test(rawLine.trim())) return '<hr style="border:none;border-top:1px solid #e2e8f0;margin:4px 0">';
+      var li = rawLine.match(/^[-*]\s+(.+)$/);
+      if (li) return '• ' + formatInline(li[1]);
+      return formatInline(rawLine);
+    });
+    return lines.join('<br>');
+  }
+
+  function scrollToBottom() { messages.scrollTop = messages.scrollHeight; }
+
+  function appendMessage(role, content) {
+    var isUser = role === 'user';
+    var wrap = document.createElement('div');
+    if (isUser) {
+      wrap.style.cssText = 'align-self:flex-end;max-width:85%;background:#1A5276;color:#fff;border-radius:12px 12px 2px 12px;padding:8px 12px;font-size:.85rem';
+      wrap.innerHTML = '<div style="font-size:.68rem;opacity:.75;margin-bottom:2px">' + I18N.you + '</div>' + escapeHtml(content).replace(/\n/g, '<br>');
+    } else {
+      wrap.style.cssText = 'align-self:flex-start;max-width:90%;background:#fff;border:1px solid #e2e8f0;border-radius:12px 12px 12px 2px;padding:8px 12px;font-size:.85rem;color:#1a1a1a';
+      wrap.innerHTML = renderSimple(content);
+    }
+    messages.appendChild(wrap);
+    scrollToBottom();
+  }
+
+  // Codifications proposées par l'IA (bloc JSON "items" retiré du texte
+  // affiché côté serveur, voir api_phakts_agent()) — simples puces
+  // copiables-visuellement, pas de carte Appliquer/Ignorer : il n'y a pas
+  // de table Résultats à alimenter depuis SPAD Analyzer.
+  function appendItems(items) {
+    if (!items || !items.length) return;
+    items.forEach(function(it) {
+      var code = it && it.pf_question;
+      if (!code) return;
+      var chip = document.createElement('div');
+      chip.style.cssText = 'align-self:flex-start;max-width:90%;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:6px 10px;font-family:monospace;font-size:.78rem;color:#312e81;word-break:break-all';
+      chip.textContent = code + (it.pf_modalites ? '  —  ' + it.pf_modalites : '');
+      messages.appendChild(chip);
+    });
+    scrollToBottom();
+  }
+
+  function sendMessage(text) {
+    if (!text || !text.trim() || AGENT_DISABLED) return;
+    appendMessage('user', text);
+    input.value = '';
+    input.style.height = 'auto';
+    thinking.classList.remove('d-none');
+    scrollToBottom();
+
+    fetch("{{ url_for('api_phakts_agent') }}", {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ message: text, history: history }),
+    })
+    .then(function(res) { return res.json(); })
+    .then(function(data) {
+      thinking.classList.add('d-none');
+      if (data.success) {
+        appendMessage('assistant', data.response);
+        appendItems(data.items);
+        history.push({ role: 'user', content: text });
+        history.push({ role: 'assistant', content: data.response });
+      } else if (data.needs_config) {
+        appendMessage('assistant', I18N.needsConfig);
+      } else {
+        appendMessage('assistant', I18N.error + ' ' + (data.error || ''));
+      }
+    })
+    .catch(function() {
+      thinking.classList.add('d-none');
+      appendMessage('assistant', I18N.networkError);
+    });
+  }
+
+  bubble.addEventListener('click', function() {
+    if (AGENT_DISABLED) return;
+    panel.classList.toggle('d-none');
+    if (!panel.classList.contains('d-none')) {
+      if (!greeted) { appendMessage('assistant', I18N.greeting); greeted = true; }
+      input.focus();
+    }
+  });
+  if (closeBtn) closeBtn.addEventListener('click', function() { panel.classList.add('d-none'); });
+
+  if (form) {
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      sendMessage(input.value);
+    });
+  }
+  if (input) {
+    input.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input.value); }
+    });
+  }
 })();
 </script>
 
