@@ -501,10 +501,25 @@ async function createLLMMessage({ model, max_tokens, system, messages, jsonMode,
   // un texte de réponse entièrement VIDE). La désactiver ici redonne tout
   // le budget à la sortie réelle ; jamais désactivée pour /api/agent, qui
   // bénéficie réellement du raisonnement pour une demande en langage libre.
-  return client.messages.create({
+  //
+  // .stream().finalMessage() plutôt que .create() : même avec disableThinking,
+  // un très gros questionnaire (118+ questions) peut encore tronquer à
+  // PHAKTS_MAX_TOKENS (observé en prod le 2026-12-01, juste après la hausse à
+  // 20000 — réponse complète mais stop_reason="max_tokens" quand même). Le
+  // SDK Anthropic interdit par ailleurs tout appel NON-streaming dont
+  // max_tokens dépasse ~21333 (node_modules/@anthropic-ai/sdk/core.js::
+  // _calculateNonstreamingTimeout) — c'est ce qui limitait PHAKTS_MAX_TOKENS
+  // à 20000 jusqu'ici. Passer en streaming lève cette limite et permet de
+  // monter PHAKTS_MAX_TOKENS bien au-delà, sans toucher à la latence réelle
+  // (le modèle met le même temps à générer les mêmes tokens ; streaming
+  // évite seulement le timeout HTTP non-streaming, pas le temps de calcul).
+  // .finalMessage() réassemble la réponse complète — même forme de retour
+  // que .create(), donc rien à changer côté appelants.
+  const stream = client.messages.stream({
     model, max_tokens, system, messages,
     ...(disableThinking ? { thinking: { type: 'disabled' } } : {}),
   });
+  return stream.finalMessage();
 }
 
 /**
