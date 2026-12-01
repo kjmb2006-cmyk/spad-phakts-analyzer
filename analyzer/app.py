@@ -1,5 +1,4 @@
 import os, json, uuid, re, datetime, io, csv, threading, time
-import requests
 import pandas as pd
 from flask import (Flask, render_template, request, session,
                    redirect, url_for, jsonify, send_file, flash, Response)
@@ -138,29 +137,15 @@ def inject_phakts_studio_url():
     return {'phakts_studio_url': f'http://127.0.0.1:{port}' if port else None}
 
 
-def _phakts_studio_internal_url():
-    """URL interne (serveur-à-serveur) de PHAKTS Studio pour le relais
-    /api/phakts-agent — distincte de phakts_studio_url ci-dessus, qui est
-    l'URL PUBLIQUE donnée au navigateur. En prod, le process Node écoute en
-    direct sur 127.0.0.1:8010 (nginx by-passé, même port que celui déjà
-    utilisé par scripts/audit-prod.sh pour ses propres appels internes) —
-    y passer par le sous-domaine public exigerait de ressortir par
-    l'auth_request admin de nginx, que Flask ne peut pas satisfaire lui-même."""
-    explicit = os.environ.get('PHAKTS_STUDIO_INTERNAL_URL')
-    if explicit:
-        return explicit.rstrip('/')
-    port = os.environ.get('PHAKTS_STUDIO_PORT', '8080')
-    return f'http://127.0.0.1:{port}'
-
-
 @app.context_processor
-def inject_phakts_agent_available():
-    """Indique à base.html si la bulle flottante Agent IA PHAKTS doit être
-    active : nécessite un PHAKTS_API_TOKEN configuré sur CE serveur (copie
-    de API_TOKEN côté PHAKTS Studio — voir /api/phakts-agent). Sans cette
-    variable, la bulle reste visible mais désactivée plutôt que de planter
-    au premier clic (même logique que has_api_key dans ai_assistant.html)."""
-    return {'phakts_agent_available': bool(os.environ.get('PHAKTS_API_TOKEN'))}
+def inject_app_guide_available():
+    """Indique à base.html si la bulle flottante « Guide SPAD » (aide à
+    l'utilisation de l'application, voir /api/app-guide) doit être active —
+    même vérification que le bouton « Assistant IA » (ai_assistant.is_available(),
+    ANTHROPIC_API_KEY configurée), puisque les deux s'appuient sur le même
+    module. Sans clé, la bulle reste visible mais désactivée plutôt que de
+    planter au premier clic."""
+    return {'app_guide_available': ai_assistant.is_available()}
 
 
 if (os.environ.get('ANALYZER_PASSWORD_ADMIN') or os.environ.get('ANALYZER_PASSWORD_INVITE')) \
@@ -1968,17 +1953,15 @@ def api_ai_chat():
     return jsonify(res)
 
 
-@app.route('/api/phakts-agent', methods=['POST'])
-def api_phakts_agent():
-    """Relais serveur-à-serveur vers l'Agent IA PHAKTS de PHAKTS Studio
-    (api/server.js, route /api/agent) — jamais de token côté navigateur
-    (voir _phakts_studio_internal_url() et inject_phakts_agent_available()
-    ci-dessus). Contrat volontairement identique à /api/ai/chat
-    (message + history) pour que le widget flottant de base.html réutilise
-    le même JS que ai_assistant.html, qui gère déjà ce même genre d'échange.
-    autoSave toujours forcé à False : pas d'écriture silencieuse dans le DPF
-    depuis ce point d'entrée satellite (portée volontairement conservatrice
-    pour cette première version)."""
+@app.route('/api/app-guide', methods=['POST'])
+def api_app_guide():
+    """Bulle flottante « Guide SPAD » (base.html) — aide à l'UTILISATION de
+    l'application, jamais à l'analyse de données (rôle du SPAD AI Copilot,
+    /api/ai/chat ci-dessus, dont ce contrat {message, history} est
+    volontairement identique). Réutilise directement ask_ai() avec un
+    system_instruction dédié (APP_GUIDE_SYSTEM_PROMPT) — pas de nouvel
+    appel réseau, pas de nouvelle gestion de clé API : ask_ai() gère déjà
+    ANTHROPIC_API_KEY absente (needs_key) et les erreurs d'appel."""
     payload = request.get_json() or {}
     message = (payload.get('message') or '').strip()
     history = payload.get('history', [])
@@ -1986,52 +1969,11 @@ def api_phakts_agent():
     if not message:
         return jsonify({'success': False, 'error': "Message vide."}), 400
 
-    token = os.environ.get('PHAKTS_API_TOKEN')
-    if not token:
-        return jsonify({
-            'success': False,
-            'needs_config': True,
-            'error': "Agent IA PHAKTS non configuré sur ce serveur (variable PHAKTS_API_TOKEN absente).",
-        })
-
-    cleaned_history = [
-        {'role': m.get('role'), 'content': str(m.get('content', ''))}
-        for m in (history if isinstance(history, list) else [])
-        if isinstance(m, dict) and m.get('role') in ('user', 'assistant') and m.get('content')
-    ]
-    messages = cleaned_history + [{'role': 'user', 'content': message}]
-
-    try:
-        resp = requests.post(
-            f'{_phakts_studio_internal_url()}/api/agent',
-            headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'},
-            json={'messages': messages, 'autoSave': False},
-            timeout=30,
-        )
-    except requests.RequestException:
-        return jsonify({'success': False, 'error': "Agent IA PHAKTS indisponible pour le moment."})
-
-    if not resp.ok:
-        try:
-            err = resp.json().get('error')
-        except ValueError:
-            err = None
-        return jsonify({'success': False, 'error': err or f"Erreur serveur Agent IA PHAKTS ({resp.status_code})."})
-
-    try:
-        data = resp.json()
-    except ValueError:
-        return jsonify({'success': False, 'error': "Réponse illisible de l'Agent IA PHAKTS."})
-
-    reply = str(data.get('reply') or '')
-    # Retire le bloc ```json ... ``` (codifications structurées, extraites
-    # séparément dans "items" ci-dessous) du texte affiché — même principe
-    # que _stripJson côté PHAKTS Studio (PHAKTS·STUDIO.html), fait ici côté
-    # serveur pour garder le JS du widget minimal.
-    clean_reply = re.sub(r'```json\s*[\s\S]*?```', '', reply).strip()
-    items = data.get('items') if isinstance(data.get('items'), list) else []
-
-    return jsonify({'success': True, 'response': clean_reply or reply, 'items': items})
+    return jsonify(ai_assistant.ask_ai(
+        user_prompt=message,
+        conversation_history=history,
+        system_instruction=ai_assistant.APP_GUIDE_SYSTEM_PROMPT,
+    ))
 
 
 @app.route('/api/ai/quick-analysis', methods=['POST'])

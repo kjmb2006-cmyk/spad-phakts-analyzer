@@ -468,35 +468,35 @@
 <!-- ── FIN MODALE KOBO ── -->
 
 <!-- ══════════════════════════════════════════════════════
-     AGENT IA PHAKTS — bulle flottante (questions de codification
-     PHAKTS ; pour analyser les données chargées, voir l'Assistant IA
-     / SPAD AI Copilot ci-dessus — rôle volontairement différent, pour
-     ne jamais confondre les deux assistants)
+     GUIDE SPAD — bulle flottante d'aide à l'UTILISATION de l'application
+     (navigation, « comment faire X ») ; pour analyser les données
+     chargées, voir l'Assistant IA / SPAD AI Copilot ci-dessus — rôle
+     volontairement différent, pour ne jamais confondre les deux
 ══════════════════════════════════════════════════════ -->
-<button type="button" id="phaktsAgentBubble"
-        class="phakts-agent-bubble{{ ' phakts-agent-bubble-disabled' if not phakts_agent_available else '' }}"
-        title="{{ _('Agent IA PHAKTS — questions de codification (pas une analyse de vos données)') if phakts_agent_available else _('Agent IA PHAKTS indisponible — non configuré sur ce serveur') }}">
-  🤖
+<button type="button" id="appGuideBubble"
+        class="app-guide-bubble{{ ' app-guide-bubble-disabled' if not app_guide_available else '' }}"
+        title="{{ _('Guide SPAD — aide à l\'utilisation de l\'application') if app_guide_available else _('Guide SPAD indisponible — non configuré sur ce serveur') }}">
+  🧭
 </button>
 
-<div id="phaktsAgentPanel" class="phakts-agent-panel d-none">
-  <div class="phakts-agent-panel-header">
+<div id="appGuidePanel" class="app-guide-panel d-none">
+  <div class="app-guide-panel-header">
     <div>
-      <div class="fw-bold">🤖 {{ _('Agent IA PHAKTS') }}</div>
-      <div class="small opacity-75">{{ _("Questions de codification — pour analyser vos données, utilisez l'Assistant IA") }}</div>
+      <div class="fw-bold">🧭 {{ _('Guide SPAD') }}</div>
+      <div class="small opacity-75">{{ _("Aide à la navigation dans l'application — pour analyser vos données, utilisez l'Assistant IA") }}</div>
     </div>
-    <button type="button" id="phaktsAgentClose" class="btn-close btn-close-white" aria-label="{{ _('Fermer') }}"></button>
+    <button type="button" id="appGuideClose" class="btn-close btn-close-white" aria-label="{{ _('Fermer') }}"></button>
   </div>
-  <div id="phaktsAgentMessages" class="phakts-agent-panel-messages"></div>
-  <div id="phaktsAgentThinking" class="phakts-agent-panel-thinking d-none">
+  <div id="appGuideMessages" class="app-guide-panel-messages"></div>
+  <div id="appGuideThinking" class="app-guide-panel-thinking d-none">
     <span class="spinner-border spinner-border-sm"></span> {{ _('Réflexion…') }}
   </div>
-  <form id="phaktsAgentForm" class="phakts-agent-panel-form">
-    <textarea id="phaktsAgentInput" rows="1" placeholder="{{ _('Ex. : Comment coder une question oui/non sur l\'accès à l\'eau ?') }}"></textarea>
-    <button type="submit" class="btn btn-sm phakts-agent-send" title="{{ _('Envoyer') }}"><i class="bi bi-send-fill"></i></button>
+  <form id="appGuideForm" class="app-guide-panel-form">
+    <textarea id="appGuideInput" rows="1" placeholder="{{ _('Ex. : Comment importer un formulaire ?') }}"></textarea>
+    <button type="submit" class="btn btn-sm app-guide-send" title="{{ _('Envoyer') }}"><i class="bi bi-send-fill"></i></button>
   </form>
 </div>
-<!-- ── FIN AGENT IA PHAKTS ── -->
+<!-- ── FIN GUIDE SPAD ── -->
 
 <style>
 /* Bouton topbar KoboToolbox */
@@ -540,8 +540,8 @@
 .kobo-dot.connected    { background: #17A589; }
 .kobo-dot.disconnected { background: #CBD5E0; }
 
-/* Agent IA PHAKTS — bulle flottante + panneau */
-.phakts-agent-bubble {
+/* Guide SPAD — bulle flottante + panneau (aide à l'utilisation de l'app) */
+.app-guide-bubble {
   position: fixed; right: 24px; bottom: 24px; z-index: 1045;
   width: 56px; height: 56px; border-radius: 50%;
   background: linear-gradient(135deg,#1A5276,#6f42c1);
@@ -550,11 +550,11 @@
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; transition: transform .15s;
 }
-.phakts-agent-bubble:hover { transform: scale(1.07); }
-.phakts-agent-bubble-disabled { opacity: .45; cursor: not-allowed; }
-.phakts-agent-bubble-disabled:hover { transform: none; }
+.app-guide-bubble:hover { transform: scale(1.07); }
+.app-guide-bubble-disabled { opacity: .45; cursor: not-allowed; }
+.app-guide-bubble-disabled:hover { transform: none; }
 
-.phakts-agent-panel {
+.app-guide-panel {
   position: fixed; right: 24px; bottom: 92px; z-index: 1045;
   width: 360px; max-width: calc(100vw - 32px);
   height: 480px; max-height: calc(100vh - 140px);
@@ -562,31 +562,31 @@
   box-shadow: 0 8px 32px rgba(0,0,0,.28);
   display: flex; flex-direction: column;
 }
-.phakts-agent-panel-header {
+.app-guide-panel-header {
   background: linear-gradient(135deg,#1A5276,#6f42c1); color: #fff;
   padding: 12px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
 }
-.phakts-agent-panel-messages {
+.app-guide-panel-messages {
   flex: 1; overflow-y: auto; padding: 12px; background: #f4f6f9;
   display: flex; flex-direction: column; gap: 10px;
 }
-.phakts-agent-panel-thinking {
+.app-guide-panel-thinking {
   padding: 6px 14px; font-size: .8rem; color: #6f42c1; background: #fff;
 }
-.phakts-agent-panel-form {
+.app-guide-panel-form {
   display: flex; gap: 8px; padding: 10px; border-top: 1px solid #e2e8f0; background: #fff;
 }
-.phakts-agent-panel-form textarea {
+.app-guide-panel-form textarea {
   flex: 1; resize: none; border: 1px solid #cbd5e0; border-radius: 8px;
   padding: 7px 10px; font-size: .85rem; max-height: 90px;
 }
-.phakts-agent-send {
+.app-guide-send {
   background: linear-gradient(135deg,#1A5276,#6f42c1); color: #fff; border: none;
   border-radius: 8px; padding: 0 14px;
 }
 @media (max-width: 480px) {
-  .phakts-agent-panel { right: 12px; left: 12px; width: auto; bottom: 84px; }
-  .phakts-agent-bubble { right: 16px; bottom: 16px; }
+  .app-guide-panel { right: 12px; left: 12px; width: auto; bottom: 84px; }
+  .app-guide-bubble { right: 16px; bottom: 16px; }
 }
 </style>
 
@@ -712,25 +712,25 @@ function smartBack(fallbackUrl) {
 })();
 </script>
 
-<!-- ── Agent IA PHAKTS — bulle flottante ──────────────────────────────── -->
+<!-- ── Guide SPAD — bulle flottante d'aide à l'utilisation de l'app ───── -->
 <script>
 (function() {
-  var bubble   = document.getElementById('phaktsAgentBubble');
-  var panel    = document.getElementById('phaktsAgentPanel');
-  var closeBtn = document.getElementById('phaktsAgentClose');
-  var messages = document.getElementById('phaktsAgentMessages');
-  var thinking = document.getElementById('phaktsAgentThinking');
-  var form     = document.getElementById('phaktsAgentForm');
-  var input    = document.getElementById('phaktsAgentInput');
+  var bubble   = document.getElementById('appGuideBubble');
+  var panel    = document.getElementById('appGuidePanel');
+  var closeBtn = document.getElementById('appGuideClose');
+  var messages = document.getElementById('appGuideMessages');
+  var thinking = document.getElementById('appGuideThinking');
+  var form     = document.getElementById('appGuideForm');
+  var input    = document.getElementById('appGuideInput');
   if (!bubble || !panel) return;
 
-  var AGENT_DISABLED = bubble.classList.contains('phakts-agent-bubble-disabled');
+  var GUIDE_DISABLED = bubble.classList.contains('app-guide-bubble-disabled');
   var I18N = {
     you: {{ _('Vous') | tojson }},
     error: {{ _('❌ Erreur :') | tojson }},
     networkError: {{ _('❌ Erreur réseau : impossible de joindre le serveur.') | tojson }},
-    needsConfig: {{ _("Cette fonctionnalité doit être activée par un administrateur (variable PHAKTS_API_TOKEN côté serveur).") | tojson }},
-    greeting: {{ _("Bonjour, je suis l'Agent IA Expert PHAKTS. Posez-moi vos questions sur la codification PHAKTS (grammaire, choix de type, Skip Logic…).") | tojson }}
+    needsKey: {{ _("Cette fonctionnalité doit être activée par un administrateur (variable ANTHROPIC_API_KEY côté serveur).") | tojson }},
+    greeting: {{ _("Bonjour, je suis le Guide SPAD. Posez-moi vos questions sur l'utilisation de l'application : où trouver telle fonctionnalité, comment faire telle action…") | tojson }}
   };
   var history = [];
   var greeted = false;
@@ -785,32 +785,15 @@ function smartBack(fallbackUrl) {
     scrollToBottom();
   }
 
-  // Codifications proposées par l'IA (bloc JSON "items" retiré du texte
-  // affiché côté serveur, voir api_phakts_agent()) — simples puces
-  // copiables-visuellement, pas de carte Appliquer/Ignorer : il n'y a pas
-  // de table Résultats à alimenter depuis SPAD Analyzer.
-  function appendItems(items) {
-    if (!items || !items.length) return;
-    items.forEach(function(it) {
-      var code = it && it.pf_question;
-      if (!code) return;
-      var chip = document.createElement('div');
-      chip.style.cssText = 'align-self:flex-start;max-width:90%;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:6px 10px;font-family:monospace;font-size:.78rem;color:#312e81;word-break:break-all';
-      chip.textContent = code + (it.pf_modalites ? '  —  ' + it.pf_modalites : '');
-      messages.appendChild(chip);
-    });
-    scrollToBottom();
-  }
-
   function sendMessage(text) {
-    if (!text || !text.trim() || AGENT_DISABLED) return;
+    if (!text || !text.trim() || GUIDE_DISABLED) return;
     appendMessage('user', text);
     input.value = '';
     input.style.height = 'auto';
     thinking.classList.remove('d-none');
     scrollToBottom();
 
-    fetch("{{ url_for('api_phakts_agent') }}", {
+    fetch("{{ url_for('api_app_guide') }}", {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ message: text, history: history }),
@@ -820,11 +803,10 @@ function smartBack(fallbackUrl) {
       thinking.classList.add('d-none');
       if (data.success) {
         appendMessage('assistant', data.response);
-        appendItems(data.items);
         history.push({ role: 'user', content: text });
         history.push({ role: 'assistant', content: data.response });
-      } else if (data.needs_config) {
-        appendMessage('assistant', I18N.needsConfig);
+      } else if (data.needs_key) {
+        appendMessage('assistant', I18N.needsKey);
       } else {
         appendMessage('assistant', I18N.error + ' ' + (data.error || ''));
       }
@@ -836,7 +818,7 @@ function smartBack(fallbackUrl) {
   }
 
   bubble.addEventListener('click', function() {
-    if (AGENT_DISABLED) return;
+    if (GUIDE_DISABLED) return;
     panel.classList.toggle('d-none');
     if (!panel.classList.contains('d-none')) {
       if (!greeted) { appendMessage('assistant', I18N.greeting); greeted = true; }
