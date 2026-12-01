@@ -461,7 +461,7 @@ console.log(`[LLM] Fournisseur actif : ${LLM_PROVIDER}${LLM_PROVIDER === "gemini
  * JSON dans chacun des 4 endpoints qui codifient via LLM.
  * Retour : { content: [{type:'text', text}], stop_reason, usage:{input_tokens,output_tokens} }
  */
-async function createLLMMessage({ model, max_tokens, system, messages, jsonMode }) {
+async function createLLMMessage({ model, max_tokens, system, messages, jsonMode, disableThinking }) {
   if (LLM_PROVIDER === "gemini") {
     const geminiModel = genAI.getGenerativeModel({
       model: GEMINI_MODEL,
@@ -491,7 +491,70 @@ async function createLLMMessage({ model, max_tokens, system, messages, jsonMode 
       },
     };
   }
-  return client.messages.create({ model, max_tokens, system, messages });
+  // disableThinking : pour les tâches de codification pure (extraction
+  // structurée vers un JSON déterministe), pas un problème ouvert à
+  // raisonner — sur claude-sonnet-5, la réflexion adaptative (activée par
+  // défaut, même sans la demander) peut consommer tout le budget
+  // max_tokens sur le raisonnement interne et ne laisser plus RIEN pour le
+  // texte/JSON réellement attendu (observé en prod le 2026-12-01 : un
+  // questionnaire de 118 questions a renvoyé stop_reason="max_tokens" avec
+  // un texte de réponse entièrement VIDE). La désactiver ici redonne tout
+  // le budget à la sortie réelle ; jamais désactivée pour /api/agent, qui
+  // bénéficie réellement du raisonnement pour une demande en langage libre.
+  return client.messages.create({
+    model, max_tokens, system, messages,
+    ...(disableThinking ? { thinking: { type: 'disabled' } } : {}),
+  });
+}
+
+/**
+ * Extrait la liste d'« items » PHAKTS d'une réponse LLM, y compris quand
+ * elle est tronquée (stop_reason="max_tokens") ou entourée de texte
+ * parasite — partagé par /api/codify, /api/extract-and-codify et
+ * /api/codify-and-convert, qui dupliquaient chacun leur propre variante de
+ * cette logique. Stratégie, du plus fiable au moins fiable :
+ *  1) JSON.parse direct.
+ *  2) Isole le bloc `{"items": […]}` si du texte l'entoure.
+ *  3) Si tronqué : ne garde que les items COMPLETS déjà écrits avant la
+ *     coupure — repère le dernier "}" situé APRÈS l'ouverture du tableau
+ *     "items" (jamais un "}" d'un préambule ou d'une valeur de modalité),
+ *     puis referme le tableau et l'objet racine. Mieux vaut quelques
+ *     questions codifiées que zéro sur un gros questionnaire.
+ * Retourne { items, partial } ou null si rien d'exploitable (texte vide,
+ * ou coupé avant même la fin du tout premier item).
+ */
+function repairTruncatedItemsJson(raw) {
+  const text = String(raw || '').replace(/```json\n?|\n?```/g, '').trim();
+  if (!text) return null;
+
+  const tryParse = (s) => {
+    try {
+      const parsed = JSON.parse(s);
+      return Array.isArray(parsed.items) ? parsed.items : null;
+    } catch (_) {
+      return null;
+    }
+  };
+
+  let items = tryParse(text);
+  if (items) return { items, partial: false };
+
+  // Texte parasite autour du JSON (ex. un fence ```json mal retiré en
+  // laissant un préambule) : isole le bloc utile et retente AVANT de
+  // supposer une troncature — sinon l'étape suivante rajouterait "]}" à
+  // un JSON déjà complet et le casserait.
+  const start = text.search(/\{\s*"items"/);
+  const candidate = start > 0 ? text.slice(start) : text;
+  items = tryParse(candidate);
+  if (items) return { items, partial: false };
+
+  const itemsOpen = candidate.search(/"items"\s*:\s*\[/);
+  if (itemsOpen === -1) return null;
+  const lastBrace = candidate.lastIndexOf('}');
+  if (lastBrace <= itemsOpen) return null; // pas un seul item complet écrit
+
+  items = tryParse(candidate.substring(0, lastBrace + 1) + ']}');
+  return items && items.length ? { items, partial: true } : null;
 }
 
 /** true si l'erreur correspond à une surcharge temporaire du LLM (retry conseillé) */
@@ -1087,6 +1150,7 @@ app.post("/api/extract-and-codify", async (req, res) => {
           max_tokens: PHAKTS_MAX_TOKENS,
           system: buildAugmentedPrompt(),
           jsonMode: true,
+          disableThinking: true,
           messages: [
             {
               role: "user",
@@ -1106,53 +1170,22 @@ app.post("/api/extract-and-codify", async (req, res) => {
       }
     }
 
-    // Parse JSON from Claude response
-    let raw = (message.content?.find(b => b.type === 'text')?.text || "").trim();
-    
-    // Remove markdown code blocks if present
-    raw = raw.replace(/```json\n?|\n?```/g, "").trim();
-
-    // If truncated, try to repair by closing the JSON
+    // Parse JSON from Claude response (voir repairTruncatedItemsJson pour
+    // la récupération partielle en cas de réponse tronquée)
+    const raw = (message.content?.find(b => b.type === 'text')?.text || "").trim();
     if (message.stop_reason === 'max_tokens') {
-      console.warn('[/api/extract-and-codify] Réponse tronquée (max_tokens atteint). Tentative de réparation JSON...');
-      const lastBrace = raw.lastIndexOf('}');
-      if (lastBrace > 0) {
-        let repaired = raw.substring(0, lastBrace + 1);
-        if (!repaired.endsWith(']}')) {
-          if (!repaired.endsWith(']')) repaired += ']';
-          repaired += '}';
-        }
-        raw = repaired;
-      }
+      console.warn('[/api/extract-and-codify] Réponse tronquée (max_tokens atteint). Tentative de récupération partielle...');
     }
-    
-    // Try to extract JSON object if surrounded by text
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      // Try to extract JSON from within the text
-      const jsonMatch = raw.match(/\{[\s\S]*"items"[\s\S]*\}/);
-      if (jsonMatch) {
-        try {
-          parsed = JSON.parse(jsonMatch[0]);
-        } catch {
-          console.error("[/api/extract-and-codify] JSON extraction failed:", jsonMatch[0].substring(0, 200));
-          return res.status(502).json({
-            error: "Réponse Claude non parsable. Réessayez.",
-            raw: raw.substring(0, 300),
-          });
-        }
-      } else {
-        console.error("[/api/extract-and-codify] No JSON found in response:", raw.substring(0, 200));
-        return res.status(502).json({
-          error: "Réponse Claude non parsable. Réessayez.",
-          raw: raw.substring(0, 300),
-        });
-      }
+    const repaired = repairTruncatedItemsJson(raw);
+    if (!repaired) {
+      console.error("[/api/extract-and-codify] Réponse non exploitable :", raw.substring(0, 200));
+      return res.status(502).json({
+        error: "Réponse Claude non parsable. Réessayez, ou découpez un gros questionnaire en plusieurs fichiers.",
+        raw: raw.substring(0, 300),
+      });
     }
 
-    const items = sanitizeItems(parsed.items);
+    const items = sanitizeItems(repaired.items);
     const title = formTitle || fileName || "Questionnaire";
 
     // Supprimer le fichier après extraction + codification
@@ -1168,6 +1201,7 @@ app.post("/api/extract-and-codify", async (req, res) => {
       formTitle: title,
       count: items.length,
       items,
+      truncated: repaired.partial,
       usage: {
         input_tokens: message.usage?.input_tokens,
         output_tokens: message.usage?.output_tokens,
@@ -1207,6 +1241,7 @@ app.post("/api/codify", async (req, res) => {
           max_tokens: PHAKTS_MAX_TOKENS,
           system: buildAugmentedPrompt(),
           jsonMode: true,
+          disableThinking: true,
           messages: [
             {
               role: "user",
@@ -1226,65 +1261,29 @@ app.post("/api/codify", async (req, res) => {
       }
     }
 
-    // ── Check for truncated response
+    // ── Parse JSON from Claude response (voir repairTruncatedItemsJson
+    // pour la récupération partielle en cas de réponse tronquée)
     if (message.stop_reason === 'max_tokens') {
-      console.warn('[/api/codify] Réponse tronquée (max_tokens atteint). Tentative de réparation JSON...');
+      console.warn('[/api/codify] Réponse tronquée (max_tokens atteint). Tentative de récupération partielle...');
+    }
+    const raw = (message.content?.find(b => b.type === 'text')?.text || "").trim();
+    const repaired = repairTruncatedItemsJson(raw);
+    if (!repaired) {
+      console.error("[/api/codify] Réponse non exploitable :", raw.substring(0, 200));
+      return res.status(502).json({
+        error: "Réponse Claude non parsable. Réessayez, ou découpez un gros questionnaire en plusieurs envois.",
+        raw: raw.substring(0, 300),
+      });
     }
 
-    // ── Parse JSON from Claude response
-    let raw = (message.content?.find(b => b.type === 'text')?.text || "").trim();
-    
-    // Remove markdown code blocks if present
-    raw = raw.replace(/```json\n?|\n?```/g, "").trim();
-
-    // If truncated, try to repair by closing the JSON
-    if (message.stop_reason === 'max_tokens') {
-      // Find last complete item (ends with })
-      const lastBrace = raw.lastIndexOf('}');
-      if (lastBrace > 0) {
-        let repaired = raw.substring(0, lastBrace + 1);
-        // Close the items array and root object if needed
-        if (!repaired.endsWith(']}')) {
-          if (!repaired.endsWith(']')) repaired += ']';
-          repaired += '}';
-        }
-        raw = repaired;
-      }
-    }
-    
-    // Try to extract JSON object if surrounded by text
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      // Try to extract JSON from within the text
-      const jsonMatch = raw.match(/\{[\s\S]*"items"[\s\S]*\}/);
-      if (jsonMatch) {
-        try {
-          parsed = JSON.parse(jsonMatch[0]);
-        } catch {
-          console.error("[/api/codify] JSON extraction failed:", jsonMatch[0].substring(0, 200));
-          return res.status(502).json({
-            error: "Réponse Claude non parsable. Réessayez.",
-            raw: raw.substring(0, 300),
-          });
-        }
-      } else {
-        console.error("[/api/codify] No JSON found in response:", raw.substring(0, 200));
-        return res.status(502).json({
-          error: "Réponse Claude non parsable. Réessayez.",
-          raw: raw.substring(0, 300),
-        });
-      }
-    }
-
-    const items = sanitizeItems(parsed.items);
+    const items = sanitizeItems(repaired.items);
     const title = formTitle || "Questionnaire";
 
     return res.json({
       formTitle: title,
       count: items.length,
       items,
+      truncated: repaired.partial,
       usage: {
         input_tokens: message.usage?.input_tokens,
         output_tokens: message.usage?.output_tokens,
@@ -1554,6 +1553,7 @@ app.post("/api/codify-and-convert", async (req, res) => {
       max_tokens: PHAKTS_MAX_TOKENS,
       system: buildAugmentedPrompt(),
       jsonMode: true,
+      disableThinking: true,
       messages: [
         {
           role: "user",
@@ -1562,15 +1562,20 @@ app.post("/api/codify-and-convert", async (req, res) => {
       ],
     });
 
-    const raw = (message.content?.find(b => b.type === 'text')?.text || "").replace(/```json|```/g, "").trim();
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return res.status(502).json({ error: "Réponse Claude non parsable.", raw: raw.substring(0, 500) });
+    const raw = (message.content?.find(b => b.type === 'text')?.text || "").trim();
+    if (message.stop_reason === 'max_tokens') {
+      console.warn('[/api/codify-and-convert] Réponse tronquée (max_tokens atteint). Tentative de récupération partielle...');
+    }
+    const repaired = repairTruncatedItemsJson(raw);
+    if (!repaired) {
+      console.error("[/api/codify-and-convert] Réponse non exploitable :", raw.substring(0, 200));
+      return res.status(502).json({
+        error: "Réponse Claude non parsable. Réessayez, ou découpez un gros questionnaire en plusieurs envois.",
+        raw: raw.substring(0, 300),
+      });
     }
 
-    const items = sanitizeItems(parsed.items);
+    const items = sanitizeItems(repaired.items);
     const title = formTitle || "Questionnaire";
 
     // Step 2: Build XLSForm
@@ -1581,6 +1586,7 @@ app.post("/api/codify-and-convert", async (req, res) => {
       count: items.length,
       items,
       ...xlsform,
+      truncated: repaired.partial,
       usage: {
         input_tokens: message.usage?.input_tokens,
         output_tokens: message.usage?.output_tokens,
