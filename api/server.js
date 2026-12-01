@@ -502,6 +502,22 @@ function isOverloadError(err) {
 
 const app = express();
 
+// En prod, nginx proxifie vers ce process en clair sur 127.0.0.1 et transmet
+// le vrai protocole via X-Forwarded-Proto (voir /etc/nginx/sites-available/
+// studio-spad-analyzer). Sans "trust proxy", Express IGNORE cet en-tête et
+// req.protocol renvoie toujours "http" (la connexion réelle nginx→Node),
+// jamais "https" — ce qui cassait silencieusement /api/config dès qu'un
+// vrai API_TOKEN est configuré : son contrôle d'origine compare
+// `${req.protocol}://${req.get('host')}` à l'Origin envoyée par le
+// navigateur (https://…), toujours en désaccord sans ce réglage → 403,
+// jeton jamais délivré au frontend, tous les appels /api/* suivants
+// échouent en « Token d'authentification manquant ou invalide » (bug
+// trouvé en direct le 2026-12-01, juste après l'activation d'API_TOKEN en
+// prod — resté invisible tant que la vérification par jeton était inactive).
+// Sert aussi à ce que req.ip (utilisé par le limiteur de débit ci-dessous)
+// reflète la vraie IP du client plutôt que celle, unique, de nginx.
+app.set("trust proxy", 1);
+
 // ── Headers de sécurité ───────────────────────────────────────────────────────
 app.use(helmet({
   contentSecurityPolicy: false, // désactivé car le frontend inline du JS
