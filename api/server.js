@@ -154,7 +154,12 @@ function respondWithApiError(res, err, route = '') {
   const status = err.status;
   const msg = String(err.message || '');
   const lc = msg.toLowerCase();
-  const isGemini = LLM_PROVIDER === 'gemini';
+  // err.provider : posé par createLLMMessage() sur le fournisseur qui a
+  // RÉELLEMENT échoué en dernier (peut différer de LLM_PROVIDER si la
+  // bascule de secours anthropic↔gemini a été tentée) — sans ça, un échec
+  // de Gemini après bascule depuis Anthropic serait à tort rapporté comme
+  // une erreur Anthropic.
+  const isGemini = (err.provider || LLM_PROVIDER) === 'gemini';
   const providerName = isGemini ? 'Gemini' : 'Anthropic';
   console.error(`[${route}] ${providerName} err ${status}: ${msg.slice(0, 200)}`);
 
@@ -452,45 +457,40 @@ if (LLM_PROVIDER === "anthropic" && !API_KEY) {
 
 const client = API_KEY ? new Anthropic({ apiKey: API_KEY }) : null;
 const genAI = GEMINI_API_KEY ? new GoogleGenerativeAI(GEMINI_API_KEY) : null;
-console.log(`[LLM] Fournisseur actif : ${LLM_PROVIDER}${LLM_PROVIDER === "gemini" ? " (" + GEMINI_MODEL + ")" : ""}`);
+console.log(`[LLM] Fournisseur actif : ${LLM_PROVIDER}${LLM_PROVIDER === "gemini" ? " (" + GEMINI_MODEL + ")" : ""}` +
+  (API_KEY && GEMINI_API_KEY ? " — bascule de secours vers l'autre fournisseur activée (les deux clés sont configurées)." : ""));
 
-/**
- * Adaptateur provider-agnostique : même signature/forme de retour que
- * `client.messages.create()` (Anthropic), que le backend actif soit
- * Anthropic ou Gemini. Ça évite de dupliquer la logique de retry/parsing
- * JSON dans chacun des 4 endpoints qui codifient via LLM.
- * Retour : { content: [{type:'text', text}], stop_reason, usage:{input_tokens,output_tokens} }
- */
-async function createLLMMessage({ model, max_tokens, system, messages, jsonMode, disableThinking }) {
-  if (LLM_PROVIDER === "gemini") {
-    const geminiModel = genAI.getGenerativeModel({
-      model: GEMINI_MODEL,
-      systemInstruction: system,
-      generationConfig: {
-        maxOutputTokens: max_tokens,
-        ...(jsonMode ? { responseMimeType: "application/json" } : {}),
-      },
-    });
-    const history = messages.slice(0, -1).map((m) => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.content }],
-    }));
-    const last = messages[messages.length - 1];
-    const chat = geminiModel.startChat({ history });
-    const result = await chat.sendMessage(last.content);
-    const response = result.response;
-    const text = response.text();
-    const usage = response.usageMetadata || {};
-    const finishReason = response.candidates?.[0]?.finishReason;
-    return {
-      content: [{ type: "text", text }],
-      stop_reason: finishReason === "MAX_TOKENS" ? "max_tokens" : "end_turn",
-      usage: {
-        input_tokens: usage.promptTokenCount,
-        output_tokens: usage.candidatesTokenCount,
-      },
-    };
-  }
+async function callGemini({ model, max_tokens, system, messages, jsonMode }) {
+  const geminiModel = genAI.getGenerativeModel({
+    model: GEMINI_MODEL,
+    systemInstruction: system,
+    generationConfig: {
+      maxOutputTokens: max_tokens,
+      ...(jsonMode ? { responseMimeType: "application/json" } : {}),
+    },
+  });
+  const history = messages.slice(0, -1).map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+  const last = messages[messages.length - 1];
+  const chat = geminiModel.startChat({ history });
+  const result = await chat.sendMessage(last.content);
+  const response = result.response;
+  const text = response.text();
+  const usage = response.usageMetadata || {};
+  const finishReason = response.candidates?.[0]?.finishReason;
+  return {
+    content: [{ type: "text", text }],
+    stop_reason: finishReason === "MAX_TOKENS" ? "max_tokens" : "end_turn",
+    usage: {
+      input_tokens: usage.promptTokenCount,
+      output_tokens: usage.candidatesTokenCount,
+    },
+  };
+}
+
+async function callAnthropic({ model, max_tokens, system, messages, disableThinking }) {
   // disableThinking : pour les tâches de codification pure (extraction
   // structurée vers un JSON déterministe), pas un problème ouvert à
   // raisonner — sur claude-sonnet-5, la réflexion adaptative (activée par
@@ -520,6 +520,58 @@ async function createLLMMessage({ model, max_tokens, system, messages, jsonMode,
     ...(disableThinking ? { thinking: { type: 'disabled' } } : {}),
   });
   return stream.finalMessage();
+}
+
+// ── Bascule automatique Anthropic ↔ Gemini ──────────────────────────────────
+// Les deux clés (ANTHROPIC_API_KEY et GEMINI_API_KEY) sont déjà configurées
+// ensemble en prod (voir mémoire project-llm-provider-phakts-studio) — avant
+// ce changement, une seule était réellement utilisée : LLM_PROVIDER ne
+// faisait que CHOISIR laquelle, et si celle-là tombait en rate limit/quota/
+// surcharge, l'appel échouait purement et simplement malgré l'autre clé
+// disponible et valide juste à côté. CALL_PROVIDER route vers l'implémentation
+// réelle de chaque fournisseur ; PROVIDER_AVAILABLE reflète quelles clés sont
+// effectivement configurées (pas juste lesquelles LLM_PROVIDER voudrait).
+const CALL_PROVIDER = { anthropic: callAnthropic, gemini: callGemini };
+const PROVIDER_AVAILABLE = { anthropic: !!client, gemini: !!genAI };
+
+/**
+ * Adaptateur provider-agnostique : même signature/forme de retour que
+ * `client.messages.create()` (Anthropic), que le backend actif soit
+ * Anthropic ou Gemini. Ça évite de dupliquer la logique de retry/parsing
+ * JSON dans chacun des 4 endpoints qui codifient via LLM.
+ *
+ * Essaie LLM_PROVIDER en premier ; si l'appel échoue (rate limit, quota
+ * épuisé, surcharge, clé invalide…) ET qu'un second fournisseur est
+ * configuré, bascule automatiquement sur lui avant d'abandonner — réessayer
+ * sur le MÊME fournisseur en panne ne sert à rien si l'autre, disponible,
+ * peut répondre tout de suite. Si les deux échouent, l'erreur du DERNIER
+ * fournisseur essayé est relancée (avec `.provider` pour que
+ * respondWithApiError rapporte le bon fournisseur à l'utilisateur), car
+ * c'est elle qui décrit le problème qu'il reste à résoudre.
+ *
+ * Retour : { content: [{type:'text', text}], stop_reason, usage:{input_tokens,output_tokens} }
+ */
+async function createLLMMessage(opts) {
+  const order = [LLM_PROVIDER, ...Object.keys(CALL_PROVIDER).filter((p) => p !== LLM_PROVIDER)]
+    .filter((p) => PROVIDER_AVAILABLE[p]);
+  let lastErr;
+  for (let i = 0; i < order.length; i++) {
+    const provider = order[i];
+    try {
+      const result = await CALL_PROVIDER[provider](opts);
+      if (i > 0) {
+        console.warn(`[LLM] Bascule de secours réussie : ${order[i - 1]} a échoué, ${provider} a répondu.`);
+      }
+      return result;
+    } catch (err) {
+      lastErr = err;
+      err.provider = provider;
+      const nextProvider = order[i + 1];
+      console.error(`[LLM] ${provider} a échoué (${err.status || "?"} ${String(err.message || "").slice(0, 150)})` +
+        (nextProvider ? ` — bascule vers ${nextProvider}.` : " — aucun fournisseur de secours disponible, abandon."));
+    }
+  }
+  throw lastErr;
 }
 
 /**
