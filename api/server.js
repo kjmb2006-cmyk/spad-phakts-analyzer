@@ -167,6 +167,27 @@ function respondWithApiError(res, err, route = '') {
   // crédit épuisé (Anthropic: 400 "credit balance")
   if (lc.includes('credit balance') || lc.includes('billing') || lc.includes('payment') ||
       (isGemini && (lc.includes('quota') || lc.includes('resource_exhausted')))) {
+    // Bascule de secours tentée : chaque fournisseur a échoué, on les cite tous
+    // (sinon seul le dernier essayé apparaît, ex. « crédit Anthropic » alors que
+    // Gemini, le principal, est lui aussi épuisé).
+    if (Array.isArray(err.attempts) && err.attempts.length > 1) {
+      const reason = (a) => {
+        const m = a.message.toLowerCase();
+        if (a.provider === 'gemini' && (a.status === 429 || m.includes('quota') || m.includes('resource_exhausted'))) {
+          return 'quota gratuit Gemini épuisé (renouvelé chaque jour vers 8h GMT)';
+        }
+        if (a.provider === 'anthropic' && (m.includes('credit balance') || m.includes('billing'))) {
+          return 'crédit Anthropic insuffisant';
+        }
+        return `${a.provider === 'gemini' ? 'Gemini' : 'Anthropic'} indisponible`;
+      };
+      return res.status(402).json({
+        error: 'Aucun fournisseur IA disponible : ' + err.attempts.map(reason).join(' ; ') + '.',
+        code: "low_balance",
+        help_url: "https://console.anthropic.com/settings/billing",
+        details: "Réessayez après le renouvellement du quota Gemini, ou rechargez le crédit Anthropic pour un usage immédiat.",
+      });
+    }
     return res.status(402).json({
       error: isGemini
         ? "Quota gratuit Gemini épuisé pour le moment."
@@ -555,6 +576,7 @@ async function createLLMMessage(opts) {
   const order = [LLM_PROVIDER, ...Object.keys(CALL_PROVIDER).filter((p) => p !== LLM_PROVIDER)]
     .filter((p) => PROVIDER_AVAILABLE[p]);
   let lastErr;
+  const attempts = [];
   for (let i = 0; i < order.length; i++) {
     const provider = order[i];
     try {
@@ -566,6 +588,8 @@ async function createLLMMessage(opts) {
     } catch (err) {
       lastErr = err;
       err.provider = provider;
+      attempts.push({ provider, status: err.status, message: String(err.message || '') });
+      err.attempts = attempts.slice();
       const nextProvider = order[i + 1];
       console.error(`[LLM] ${provider} a échoué (${err.status || "?"} ${String(err.message || "").slice(0, 150)})` +
         (nextProvider ? ` — bascule vers ${nextProvider}.` : " — aucun fournisseur de secours disponible, abandon."));

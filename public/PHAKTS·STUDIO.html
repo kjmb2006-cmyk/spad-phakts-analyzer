@@ -6420,14 +6420,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
-// ─── Cmd+Shift+R → réinitialiser résultats ───────────────────────────────────
-document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'r' || e.key === 'R' || e.code === 'KeyR')) {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    resetResults();
-  }
-}, true);
 
 
 // ── XLSForm builder ─────────────────────────────────────────────────────────
