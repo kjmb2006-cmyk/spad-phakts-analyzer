@@ -1472,7 +1472,7 @@ select_multiple). N'invente jamais de syntaxe hors grammaire.`
     // (traduit FR/EN) — c'est tabContext.key que l'IA doit recopier tel quel
     // dans le champ "tab" d'une action, jamais le libellé traduit.
     + (tabContext && typeof tabContext === 'object' && String(tabContext.summary || '').trim()
-        ? `\n\nCONTEXTE DE L'ONGLET ACTUELLEMENT OUVERT PAR L'UTILISATEUR (tab_key="${String(tabContext.key || '').slice(0, 40)}", affiché comme « ${String(tabContext.tab || '').slice(0, 80)} ») — fourni pour cet échange uniquement, jamais enregistré :\n${String(tabContext.summary || '').slice(0, 4000)}`
+        ? `\n\nCONTEXTE DE L'ONGLET ACTUELLEMENT OUVERT PAR L'UTILISATEUR (tab_key="${String(tabContext.key || '').slice(0, 40)}", affiché comme « ${String(tabContext.tab || '').slice(0, 80)} ») — fourni pour cet échange uniquement, jamais enregistré :\n${String(tabContext.summary || '').slice(0, 16000)}`
         : '');
 
   try {

@@ -2018,10 +2018,11 @@ function buildCodificationContextSummary() {
 }
 function buildResultsContextSummary() {
   if (!results || !results.length) return null;
-  const lines = results.slice(0, 60).map((r, i) => `${i + 1}. ${r.libelle} → ${r.pf_question}${r.pf_modalites ? ' | ' + r.pf_modalites : ''}`);
+  const MAX_LINES = 250, MAX_CHARS = 16000;
+  const lines = results.slice(0, MAX_LINES).map((r, i) => `${i + 1}. ${r.libelle} → ${r.pf_question}${r.pf_modalites ? ' | ' + r.pf_modalites : ''}`);
   let txt = lines.join('\n');
-  if (txt.length > 4000) txt = txt.slice(0, 4000) + '\n…';
-  if (results.length > 60) txt += `\n… (${results.length - 60} ligne(s) supplémentaire(s) non montrée(s))`;
+  if (txt.length > MAX_CHARS) txt = txt.slice(0, txt.lastIndexOf('\n', MAX_CHARS)) + '\n…';
+  if (results.length > MAX_LINES) txt += `\n… (${results.length - MAX_LINES} ligne(s) supplémentaire(s) non montrée(s))`;
   return { label: `${_tabLabel('tab_resultats', 'Résultats')} (${results.length})`, summary: txt };
 }
 function buildCorrectionContextSummary() {
@@ -2665,12 +2666,28 @@ function _actionCard(action) {
     // en testant en direct contre /api/agent, 2026-11-30 — Claude proposait
     // index=9 pour la 9e ligne d'un tableau de 9 éléments, hors limites).
     const idx = Number(action.index) - 1;
-    const live = Array.isArray(results) ? results[idx] : null;
     const expectCode = action.before && action.before.pf_question;
     const expectLib = action.before && action.before.libelle;
-    const stale = !live || (expectCode ? live.pf_question !== expectCode : (expectLib ? live.libelle !== expectLib : false));
-    head.textContent = '🧩 ' + t18(action.op === 'delete' ? 'agent_action_results_delete' : 'agent_action_results_update', { n: idx + 1 },
-      'Résultats — ligne ' + (idx + 1) + (action.op === 'delete' ? ' : supprimer' : ' : recoder'));
+    // La ligne visée est retrouvée par son contenu (before), pas seulement par
+    // son numéro : appliquer une autre action du même message (suppression,
+    // ajout, déplacement) décale les numéros et visait sinon la mauvaise ligne.
+    const resolveIdx = () => {
+      if (!Array.isArray(results)) return -1;
+      const matches = i => results[i] && (!expectCode || results[i].pf_question === expectCode) && (!expectLib || results[i].libelle === expectLib);
+      if (!expectCode && !expectLib) return results[idx] ? idx : -1;
+      if (matches(idx)) return idx;
+      let best = -1;
+      for (let i = 0; i < results.length; i++) {
+        if (matches(i) && (best < 0 || Math.abs(i - idx) < Math.abs(best - idx))) best = i;
+      }
+      return best;
+    };
+    const liveIdx = resolveIdx();
+    const live = liveIdx >= 0 ? results[liveIdx] : (Array.isArray(results) ? results[idx] : null);
+    const stale = liveIdx < 0;
+    const shownN = (liveIdx >= 0 ? liveIdx : idx) + 1;
+    head.textContent = '🧩 ' + t18(action.op === 'delete' ? 'agent_action_results_delete' : 'agent_action_results_update', { n: shownN },
+      'Résultats — ligne ' + shownN + (action.op === 'delete' ? ' : supprimer' : ' : recoder'));
     if (!live) {
       body.innerHTML = '<em style="color:var(--text3)">' + _esc(t18('agent_action_gone', null, "Cette ligne n'existe plus.")) + '</em>';
     } else if (action.op === 'delete') {
@@ -2690,14 +2707,18 @@ function _actionCard(action) {
     }
     btnApply.textContent = t18(action.op === 'delete' ? 'agent_btn_delete_apply' : 'agent_btn_apply', null, action.op === 'delete' ? '✓ Supprimer' : '✓ Appliquer');
     applyFn = () => {
-      const now = Array.isArray(results) ? results[idx] : null;
-      if (!now) return { ok: false, msg: t18('agent_action_gone', null, "Cette ligne n'existe plus.") };
-      if (expectCode && now.pf_question !== expectCode) return { ok: false, msg: t18('agent_action_stale_blocked', null, 'La ligne a changé depuis — non appliqué par sécurité.') };
+      const at = resolveIdx();
+      if (at < 0) {
+        return (Array.isArray(results) && results[idx])
+          ? { ok: false, msg: t18('agent_action_stale_blocked', null, 'La ligne a changé depuis — non appliqué par sécurité.') }
+          : { ok: false, msg: t18('agent_action_gone', null, "Cette ligne n'existe plus.") };
+      }
+      const now = results[at];
       if (action.op === 'delete') {
-        deleteRow(idx);
+        deleteRow(at);
       } else {
-        results[idx] = {
-          libelle: now.libelle,
+        results[at] = {
+          ...now,
           pf_question: action.pf_question || now.pf_question,
           pf_modalites: action.pf_modalites != null ? action.pf_modalites : now.pf_modalites,
           pf_skip: action.pf_skip != null ? action.pf_skip : now.pf_skip,
@@ -2948,6 +2969,9 @@ async function sendAgentTurn(apiText, displayText) {
 
   try {
     const autoSave = document.getElementById('agentAutoSave')?.checked !== false;
+    // Recalculé à l'envoi : l'instantané pris au changement d'onglet ignore
+    // les modifications faites depuis (actions appliquées, éditions, extraction).
+    if (!agentContextDismissed) agentCurrentContext = currentTabContextSummary();
     const resp = await apiFetch('/api/agent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
