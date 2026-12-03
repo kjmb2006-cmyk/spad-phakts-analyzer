@@ -77,7 +77,7 @@ check "service worker à jour (les navigateurs rechargeront la page)" "curl -sf 
 check "Correction DPF : moteur phakts-audit.js servi = dépôt" "curl -sf $S/phakts-audit.js | cmp -s - $REPO/public/phakts-audit.js"
 check "Correction DPF : registre des variables du DPF servi = dépôt" "curl -sf $S/dpf-registry.js | cmp -s - $REPO/public/dpf-registry.js"
 check "Correction DPF : onglet présent dans la page" "curl -sf '$S/PHAKTS%C2%B7STUDIO.html' | grep -q 'panelCorrection'"
-check "Correction DPF : règles clés du moteur (corrections sûres, décisions du 02/11/2026)" "node $REPO/scripts/check-audit-engine.js"
+check "Correction DPF : règles clés du moteur (corrections sûres, décisions du 02/11 et 03/12/2026)" "node $REPO/scripts/check-audit-engine.js"
 XLS=$(curl -sf "${AUTH[@]}" -H 'Content-Type: application/json' $S/api/xlsform -d '{
   "formTitle": "Audit", "factum": "PGT14_OS2_RC2_2__CIV_MS__1C1_Audit__20251000__ES",
   "items": [
