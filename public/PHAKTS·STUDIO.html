@@ -8111,6 +8111,7 @@ async function uploadFiles(files) {
         failed++;
       } else {
         const data = await res.json();
+        data._rawFile = file; // gardé en mémoire pour pouvoir réuploader si le fichier expire côté serveur avant l'extraction
         uploadedFiles.push(data);
         completed++;
         addUploadedFileUI(data);
@@ -8213,7 +8214,7 @@ async function extractAndCodifyFile(fileData, fileItem) {
     showStatus(`Extraction en cours depuis ${fileData.fileName}...`, 'info');
 
     // Appeler le serveur pour extraire et codifier
-    const res = await apiFetch('/api/extract-and-codify', {
+    const callExtract = () => apiFetch('/api/extract-and-codify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -8224,10 +8225,31 @@ async function extractAndCodifyFile(fileData, fileItem) {
       }),
     });
 
+    let res = await callExtract();
+
+    // Le fichier a pu être nettoyé côté serveur (expiration après 1h d'inactivité, cf.
+    // server.js) entre l'upload et le clic sur "Extraire & analyser" : on le réuploade
+    // silencieusement depuis la copie gardée en mémoire et on retente une fois.
+    if (res.status === 404 && fileData._rawFile) {
+      showStatus(`Le fichier a expiré côté serveur, nouvel envoi de ${fileData.fileName}...`, 'info');
+      const formData = new FormData();
+      formData.append('file', fileData._rawFile);
+      const reupload = await apiFetch('/api/upload', { method: 'POST', body: formData });
+      if (reupload.ok) {
+        const reuploadData = await reupload.json();
+        fileData.fileId = reuploadData.fileId;
+        showStatus(`Extraction en cours depuis ${fileData.fileName}...`, 'info');
+        res = await callExtract();
+      }
+    }
+
     const data = await res.json();
 
     if (!res.ok) {
-      throw new Error(data.error || `Erreur HTTP ${res.status}`);
+      const expired = res.status === 404;
+      throw new Error(expired
+        ? `Le fichier ${fileData.fileName} n'est plus disponible sur le serveur (expiré). Réessayez l'extraction — il sera réuploadé automatiquement.`
+        : (data.error || `Erreur HTTP ${res.status}`));
     }
 
     // Remplir le résultat global
