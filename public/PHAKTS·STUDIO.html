@@ -8146,10 +8146,13 @@ function addUploadedFileUI(fileData) {
     <div style="font-size: 13px; color: var(--text); font-weight: 500;">${fileData.fileName}</div>
     <div style="font-size: 11px; color: var(--text3); margin-top: 4px;">ID: <code style="font-family: var(--mono); color: #7dd3fc;">${fileData.fileId.substring(0, 16)}...</code> · ${(fileData.size / 1024).toFixed(1)}KB</div>
   `;
-  
+  const progressLine = document.createElement('div');
+  progressLine.style.cssText = 'font-size: 11px; color: #7dd3fc; margin-top: 4px; display: none;';
+  info.appendChild(progressLine);
+
   const actions = document.createElement('div');
   actions.style.cssText = 'display: flex; gap: 8px; flex-wrap: wrap;';
-  
+
   const analyzeBtn = document.createElement('button');
   analyzeBtn.className = 'btn-primary';
   analyzeBtn.style.fontSize = '11px';
@@ -8158,12 +8161,31 @@ function addUploadedFileUI(fileData) {
   analyzeBtn.onclick = async () => {
     analyzeBtn.disabled = true;
     analyzeBtn.textContent = '⏳ Extraction...';
+    // Codifier un gros questionnaire peut prendre 1-2 min (le modèle génère un
+    // JSON complet pour chaque question — voir commentaire sur callAnthropic
+    // côté serveur) : sans ce retour, le bouton seul ne dit rien pendant tout
+    // ce temps une fois le message de statut auto-masqué (showStatus se cache
+    // après 3s). Un chrono visible évite de croire l'app plantée.
+    const startedAt = Date.now();
+    progressLine.style.display = 'block';
+    const tick = () => {
+      const s = Math.round((Date.now() - startedAt) / 1000);
+      progressLine.textContent = s < 8
+        ? `⏳ Analyse IA en cours... ${s}s`
+        : `⏳ Analyse IA en cours... ${s}s (peut prendre jusqu'à 1-2 min pour un gros questionnaire)`;
+    };
+    tick();
+    const ticker = setInterval(tick, 1000);
     try {
       await extractAndCodifyFile(fileData, item);
       analyzeBtn.style.display = 'none';
+      progressLine.style.display = 'none';
     } catch (err) {
       analyzeBtn.textContent = '❌ Erreur';
+      progressLine.style.display = 'none';
       setTimeout(() => analyzeBtn.textContent = '🔍 Extraire & analyser', 3000);
+    } finally {
+      clearInterval(ticker);
     }
     analyzeBtn.disabled = false;
   };
