@@ -5351,7 +5351,13 @@ async function apiFetch(url, options = {}) {
   if (token) {
     options.headers = { ...(options.headers || {}), 'Authorization': 'Bearer ' + token };
   }
-  return fetch(base + url, options);
+  // Session SPAD expirée : nginx renvoie un 302 vers la page de connexion
+  // (autre origine) que fetch suivrait puis échouerait en « Failed to fetch ».
+  const res = await fetch(base + url, { redirect: 'manual', ...options });
+  if (res.type === 'opaqueredirect') {
+    throw new Error('Session SPAD expirée — rechargez la page et reconnectez-vous, puis réessayez.');
+  }
+  return res;
 }
 
 async function checkApiStatus() {
@@ -8102,21 +8108,36 @@ async function uploadFiles(files) {
         continue;
       }
 
-      const formData = new FormData();
-      formData.append('file', file);
+      // Copie en mémoire avant l'envoi : un fichier ouvert/modifié dans une autre
+      // application (Excel, Word…) fait sinon échouer Chrome en « Failed to fetch »
+      // sans aucune requête envoyée.
+      let payload;
+      try {
+        payload = new File([await file.arrayBuffer()], file.name, { type: file.type, lastModified: file.lastModified });
+      } catch (_) {
+        throw new Error(`Impossible de lire ${file.name} : fermez-le s'il est ouvert dans une autre application (Excel, Word…) et vérifiez qu'il est bien présent sur l'ordinateur, puis réessayez.`);
+      }
 
-      const res = await apiFetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
+      const formData = new FormData();
+      formData.append('file', payload);
+
+      let res;
+      try {
+        res = await apiFetch('/api/upload', { method: 'POST', body: formData });
+      } catch (err) {
+        if (err instanceof TypeError) {
+          throw new Error(`Envoi de ${file.name} impossible : connexion au serveur interrompue. Vérifiez votre connexion puis réessayez.`);
+        }
+        throw err;
+      }
 
       if (!res.ok) {
-        const data = await res.json();
-        showUploadError(`Erreur upload ${file.name}: ${data.error}`);
+        const data = await res.json().catch(() => ({}));
+        showUploadError(`Erreur upload ${file.name}: ${data.error || ('HTTP ' + res.status)}`);
         failed++;
       } else {
         const data = await res.json();
-        data._rawFile = file; // gardé en mémoire pour pouvoir réuploader si le fichier expire côté serveur avant l'extraction
+        data._rawFile = payload; // copie en mémoire pour pouvoir réuploader si le fichier expire côté serveur avant l'extraction
         uploadedFiles.push(data);
         completed++;
         addUploadedFileUI(data);
