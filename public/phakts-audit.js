@@ -1899,8 +1899,8 @@
   function inferColumn(values) {
     const v = values.map(x => String(x == null ? '' : x).trim()).filter(Boolean);
     if (v.length < 3) return { affix: '', suggest: '', label: 'sans valeurs' };
-    if (v.every(x => /^-?\d+$/.test(x))) return { affix: '1', suggest: '1', label: 'entières' };
-    if (v.every(x => /^-?\d+([.,]\d+)?$/.test(x))) return { affix: '2', suggest: '2', label: 'décimales' };
+    if (v.every(x => /^-?\d+$/.test(x))) return { affix: '1N', suggest: '1N', label: 'entières' };
+    if (v.every(x => /^-?\d+([.,]\d+)?$/.test(x))) return { affix: '2R', suggest: '2R', label: 'décimales' };
     if (v.every(x => /^\d{4}-\d{2}-\d{2}([ T][\d:.+-]+)?$/.test(x))) return { affix: 'A', suggest: 'A', label: 'de dates' };
     const set = new Set(v.map(x => valueKey(x)));
     if ([...set].every(x => ['oui', 'non', 'yes', 'no', 'true', 'false', 'vrai', 'faux'].includes(x))) return { affix: 'B', suggest: 'B', label: 'oui/non' };

@@ -607,8 +607,8 @@ test('données : le type se lit sur les valeurs (entier, réel) ; un choix devin
   const { items } = AUDIT.datasetToItems(dataHeaders, dataRows);
   const r = audit(items);
   const byHeader = h => r.items[items.findIndex(i => i._xls.header === h)];
-  assert.equal(byHeader('grp/Nb_Cas').corrected.pf_question, 'Nb_Cas__1');
-  assert.equal(byHeader('Poids__Z').corrected.pf_question, 'Poids__2');
+  assert.equal(byHeader('grp/Nb_Cas').corrected.pf_question, 'Nb_Cas__1N');
+  assert.equal(byHeader('Poids__Z').corrected.pf_question, 'Poids__2R');
   const sexe = byHeader('Sexe');
   assert.equal(sexe.corrected.pf_question, 'Sexe');
   assert.equal(sexe.findings.find(f => f.rule === 'affixe.absent').auto, false);
@@ -632,8 +632,8 @@ test('données : renommage des en-têtes avec chemin de groupe et colonnes enfan
   const { items } = AUDIT.datasetToItems(dataHeaders, dataRows);
   const r = audit(items);
   const map = AUDIT.datasetHeaderRenames(r);
-  assert.equal(map.get('grp/Nb_Cas'), 'grp/Nb_Cas__1');
-  assert.equal(map.get('Poids__Z'), 'Poids__2');
+  assert.equal(map.get('grp/Nb_Cas'), 'grp/Nb_Cas__1N');
+  assert.equal(map.get('Poids__Z'), 'Poids__2R');
   assert.equal(map.has('Sexe'), false);
   assert.equal(map.has('_id'), false);
   const sport = audit(AUDIT.datasetToItems(['Sport_X', 'Sport_X/Football', 'Sport_X/Course'], [['Football', '1', '0'], ['Course', '0', '1'], ['Football', '1', '0']]).items);
@@ -651,8 +651,8 @@ test('données : les colonnes Kobo start/end sont des variables générées', ()
 });
 
 test('inferColumn : types sûrs et types probables', () => {
-  assert.equal(AUDIT.inferColumn(['1', '2', '3']).affix, '1');
-  assert.equal(AUDIT.inferColumn(['1,5', '2', '3.2']).affix, '2');
+  assert.equal(AUDIT.inferColumn(['1', '2', '3']).affix, '1N');
+  assert.equal(AUDIT.inferColumn(['1,5', '2', '3.2']).affix, '2R');
   assert.equal(AUDIT.inferColumn(['2026-01-02', '2026-01-03', '2026-01-04']).affix, 'A');
   assert.equal(AUDIT.inferColumn(['Oui', 'Non', 'oui']).affix, 'B');
   const choice = AUDIT.inferColumn(['A', 'B', 'A', 'B', 'A', 'B']);
