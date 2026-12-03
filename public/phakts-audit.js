@@ -49,6 +49,13 @@
     DECISION: 'Décision SPAD du 02/11/2026 : la règle de la grammaire s\'applique',
     REGLE16: 'Grammaire PHAKTS — Règle 16 (référentiels Admin_)',
     REGLE17: 'Grammaire PHAKTS — Règle 17 (Skip Logic)',
+    // Décision du 03/12/2026 (délégation de l'utilisateur, séance de mise à jour du
+    // Dictionnaire PHAKTS) : inverse deux points de la décision du 02/11/2026 —
+    // __1N/__2R désormais obligatoires (__1/__2 nus invalides) et __E réintroduit
+    // pour les identifiants/codes (générés ou saisis), __G restant exclusivement
+    // réservé aux métadonnées Kobo qui ne sont PAS des identifiants/codes (GPS,
+    // début/fin, date du jour, appareil, compte enquêteur).
+    MAJ_DICTIONNAIRE: 'Décision SPAD du 03/12/2026 (Dictionnaire PHAKTS mis à jour)',
   };
 
   // Traduction d'affichage des messages/actions du moteur — no-op (renvoie le
@@ -126,17 +133,23 @@
   const contentWords = libelle => plain(libelle).split(' ').filter(w => w.length >= 3 && !STOPWORDS.has(w));
 
   // ── Lecture d'un code PHAKTS ──────────────────────────────────────────────
-  const FIXED_AFFIXES = ['B', 'C', 'A', 'X', 'Z', 'P', 'G', 'SRC'];
-  const INT_UNITS = 'YMWDHUQ';
-  const REAL_UNITS = 'KTLSPVFI';
+  // __E (identifiant/code, généré ou saisi) réintroduit le 03/12/2026 — voir
+  // SRC.MAJ_DICTIONNAIRE. __G reste réservé exclusivement aux métadonnées Kobo
+  // qui ne sont PAS un identifiant/code (GPS, début/fin, date du jour, appareil,
+  // compte enquêteur).
+  const FIXED_AFFIXES = ['B', 'C', 'A', 'X', 'Z', 'P', 'G', 'SRC', 'E'];
+  // N (__1N, entier sans unité) et R (__2R, réel sans unité) ajoutés le
+  // 03/12/2026 : __1/__2 nus ne sont plus valides (SRC.MAJ_DICTIONNAIRE),
+  // remplacés par __1N/__2R — voir stageAffix().
+  const INT_UNITS = 'YMWDHUQPN';
+  const REAL_UNITS = 'KTLSPVFIR';
 
-  // ok | dpf-N (« 1N », utilisé par le DPF mais absent de la grammaire) | bad
+  // ok | generic (« 1 »/« 2 » nu, unité à préciser depuis le 03/12/2026) | bad
   function affixStatus(a) {
     if (FIXED_AFFIXES.includes(a)) return 'ok';
-    if (a === '1' || a === '2') return 'ok';
+    if (a === '1' || a === '2') return 'generic';
     if (a.length === 2 && a[0] === '1' && INT_UNITS.includes(a[1])) return 'ok';
     if (a.length === 2 && a[0] === '2' && REAL_UNITS.includes(a[1])) return 'ok';
-    if (a === '1N') return 'dpf-N';
     return 'bad';
   }
 
@@ -150,7 +163,7 @@
   function looksCoded(code) {
     const a = code.split('__').length >= 2 ? code.split('__').pop() : '';
     if (a && (affixStatus(a) !== 'bad' || affixStatus(a.toUpperCase()) !== 'bad')) return true;
-    return !a && /^.*[A-Za-z0-9]_(B|C|A|X|Z|P|G|SRC|[12][YMWDHUQKTLSPVFIN]?)$/i.test(code);
+    return !a && /^.*[A-Za-z0-9]_(B|C|A|X|Z|P|G|SRC|E|[12][YMWDHUQKTLSPVFINR]?)$/i.test(code);
   }
   const withConstraint = (q, k) => joinQ(splitQ(q).code, k);
   const codeOf = q => splitQ(q).code.trim();
@@ -240,11 +253,11 @@
     {
       const segs = code.split('__');
       const last = segs[segs.length - 1];
-      const m = segs.length >= 2 && affixStatus(last) === 'bad' && last.match(/^(.+)_(B|C|A|X|Z|P|G|SRC|[12][YMWDHUQKTLSPVFIN]?)$/);
+      const m = segs.length >= 2 && affixStatus(last) === 'bad' && last.match(/^(.+)_(B|C|A|X|Z|P|G|SRC|E|[12][YMWDHUQKTLSPVFINR]?)$/);
       if (m) step('affixe_separateur', segs.slice(0, -1).concat([m[1], m[2]]).join('__'));
     }
     step('double_affixe', code.replace(/__SRC__X$/, '__SRC'));
-    step('unite_N', code.replace(/__1N$/, '__1'));
+    step('unite_manquante', code.replace(/__1$/, '__1N').replace(/__2$/, '__2R'));
     step('casse', fixCaseTop(code));
     return { code: joinQ(code, constraint), changed: code !== c0, notes };
   }
@@ -617,18 +630,22 @@
         }
         return;
       }
-      if (hasAffixPos && affixStatus(last) === 'dpf-N') {
+      if (hasAffixPos && affixStatus(last) === 'generic') {
+        // __1/__2 nus ne sont plus valides depuis le 03/12/2026 (Dictionnaire
+        // PHAKTS mis à jour) : par défaut __1N (entier) / __2R (réel), sauf si
+        // le libellé mentionne explicitement une unité plus précise (__1M, __2K…).
+        const def = last + (last === '1' ? 'N' : 'R');
         const hint = unitHint(libelle);
-        const target = hint && hint[0] === '1' ? hint : '1';
+        const target = hint && hint[0] === last ? hint : def;
         emit({
-          rule: 'affixe.unite_N', category: CAT.TYPE, severity: SEV.MINEURE,
-          message: _t('audit_msg_affixe_unite_n', { unit: target !== '1' ? target[1] : '' },
-            'Unité « N » : absente de la grammaire v2025.10.22 (le DPF l\'utilise 8 fois)' + (target !== '1' ? ' ; le libellé mentionne explicitement l\'unité ' + target[1] : '')),
-          action: target !== '1'
-            ? _t('audit_action_affixe_unite_n_hint', { target }, 'Écrire __' + target + ' (unité du libellé)')
-            : _t('audit_action_affixe_unite_n_plain', null, 'Écrire __1 (entier sans unité)'),
-          source: SRC.DECISION, auto: true,
-          fix: q => { const p = splitQ(q); return joinQ(p.code.replace(/__1N$/, '__' + target), p.constraint); },
+          rule: 'affixe.unite_manquante', category: CAT.TYPE, severity: SEV.MINEURE,
+          message: _t('audit_msg_affixe_unite_manquante', { digit: last, unit: target !== def ? target[1] : '' },
+            'Unité manquante : __' + last + ' nu n\'est plus valide (Dictionnaire PHAKTS mis à jour)' + (target !== def ? ' ; le libellé mentionne explicitement l\'unité ' + target[1] : '')),
+          action: target !== def
+            ? _t('audit_action_affixe_unite_manquante_hint', { target }, 'Écrire __' + target + ' (unité du libellé)')
+            : _t('audit_action_affixe_unite_manquante_defaut', { def }, 'Écrire __' + def + ' (' + (last === '1' ? 'entier' : 'réel') + ' sans unité spécifique)'),
+          source: SRC.MAJ_DICTIONNAIRE, auto: true,
+          fix: q => { const p = splitQ(q); return joinQ(p.code.replace(/__[12]$/, '__' + target), p.constraint); },
         });
         return;
       }
@@ -655,7 +672,7 @@
         });
         return;
       }
-      const trailing = !hasAffixPos && code.match(/^(.*[A-Za-z0-9])_(B|C|A|X|Z|P|G|SRC|[12][YMWDHUQKTLSPVFIN]?)$/);
+      const trailing = !hasAffixPos && code.match(/^(.*[A-Za-z0-9])_(B|C|A|X|Z|P|G|SRC|E|[12][YMWDHUQKTLSPVFINR]?)$/);
       if (trailing && trailing[1].length >= 2) {
         emit({
           rule: 'affixe.separateur', category: CAT.NOM, severity: SEV.MAJEURE,
@@ -756,13 +773,10 @@
           action: _t('audit_action_generee_sans_precision', null, 'Préciser la contrainte : !DMS ou !DD (GPS), !start, !end, !today, !deviceid, !username, !phonenumber, !audit'), auto: false,
         });
       }
-      if (ci.affix === 'E') {
-        emit({
-          rule: 'affixe.E_supprime', category: CAT.TYPE, severity: SEV.MAJEURE,
-          message: _t('audit_msg_affixe_e_supprime', null, 'Affixe __E supprimé de la grammaire'),
-          action: _t('audit_action_affixe_e_supprime', null, 'Variable produite par Kobo → __G!<variable> ; identifiant saisi par l\'enquêteur → __Z!1*Expression'), auto: false,
-        });
-      }
+      // __E réintroduit le 03/12/2026 (SRC.MAJ_DICTIONNAIRE) pour les identifiants/
+      // codes, générés ou saisis (Code_Superviseur__E, Etablissement__Id__E…) :
+      // plus de constat ici. __G reste réservé exclusivement aux métadonnées Kobo
+      // qui ne sont PAS un identifiant/code (voir generatedVariable()).
     }
 
     function stageSelectConstraint(code, k, lc) {
@@ -1347,7 +1361,7 @@
       if (numeric) {
         const hint = unitHint(libelle);
         const cur = ci.affix;
-        if (hint && hint !== cur && hint !== '2P' && cur !== '1N' && /^[12]/.test(hint) && hint[0] === cur[0] && cur !== hint) {
+        if (hint && hint !== cur && hint !== '2P' && /^[12]/.test(hint) && hint[0] === cur[0] && cur !== hint) {
           const sameKind = hint[0] === cur[0];
           if (sameKind && !(cur.length === 1 && hint === '2P' && false)) {
             emit({

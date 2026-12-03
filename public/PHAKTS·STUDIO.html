@@ -1218,6 +1218,7 @@
             <tr><td class="gc">__X!1*Liste_</td><td class="gd"><span data-i18n="grammar_a_selectm">Choix multiples (select_multiple) — séparateur pipe</span> <code>|</code></td></tr>
             <tr><td class="gc">__SRC!1*Source_</td><td class="gd" data-i18n="grammar_a_src">Source d'information (choix multiple)</td></tr>
             <tr><td class="gc">__Z!1*Expression</td><td class="gd" data-i18n="grammar_a_text">Texte libre (free text)</td></tr>
+            <tr><td class="gc">__E</td><td class="gd"><span data-i18n="grammar_a_identifiant">Identifiant / code (généré ou saisi) ·</span> Code_Superviseur__E, Etablissement__Id__E</td></tr>
             <tr><td class="gc">__A!YYYY/MM/DD</td><td class="gd" data-i18n="grammar_a_date">Date au format ISO</td></tr>
           </tbody>
         </table>
@@ -1229,24 +1230,25 @@
         <table class="grammar-table">
           <thead><tr><th style="width:28%">Code</th><th style="width:30%" data-i18n="grammar_th_type">Type</th><th data-i18n="grammar_th_example">Exemple</th></tr></thead>
           <tbody>
-            <tr><td class="gc">__1</td><td class="gd" data-i18n="grammar_b1">Entier générique</td><td class="gm">Score__1, Nb_Contacts__1</td></tr>
+            <tr><td class="gc">__1N</td><td class="gd" data-i18n="grammar_b1">Entier Naturel pur (sans unité)</td><td class="gm">Score__1N, Nb_Contacts__1N</td></tr>
             <tr><td class="gc">__1Y!Y</td><td class="gd" data-i18n="grammar_b2">Entier en Années</td><td class="gm">Age__1Y!0&lt;N&lt;120</td></tr>
             <tr><td class="gc">__1M!M</td><td class="gd" data-i18n="grammar_b3">Entier en Mois</td><td class="gm">Grossesse__1M!0&lt;N&lt;24</td></tr>
             <tr><td class="gc">__1W!W</td><td class="gd" data-i18n="grammar_b4">Entier en Semaines</td><td class="gm">Age_Gestationnel__1W!0&lt;N&lt;42</td></tr>
             <tr><td class="gc">__1D</td><td class="gd" data-i18n="grammar_b5">Entier en Jours</td><td class="gm">Duree_Hospitalisation__1D</td></tr>
             <tr><td class="gc">__1H</td><td class="gd" data-i18n="grammar_b6">Entier en Heures</td><td class="gm">Duree_Care__1H</td></tr>
             <tr><td class="gc">__1U</td><td class="gd" data-i18n="grammar_b7">Entier en Minutes</td><td class="gm">Monitoring_Time__1U</td></tr>
-            <tr><td class="gc">__2</td><td class="gd" data-i18n="grammar_b8">Réel pur</td><td class="gm">BMI__2, BP_Systolic__2!50&lt;R&lt;250</td></tr>
+            <tr><td class="gc">__2R</td><td class="gd" data-i18n="grammar_b8">Réel pur (sans unité)</td><td class="gm">BMI__2R, BP_Systolic__2R!50&lt;R&lt;250</td></tr>
             <tr><td class="gc">__2K</td><td class="gd" data-i18n="grammar_b9">Réel en Kg</td><td class="gm">Poids__2K!0&lt;R&lt;300</td></tr>
             <tr><td class="gc">__2T</td><td class="gd" data-i18n="grammar_b10">Réel en °C</td><td class="gm">Temperature__2T!35&lt;R&lt;42</td></tr>
             <tr><td class="gc">__2L</td><td class="gd" data-i18n="grammar_b11">Réel en mètres</td><td class="gm">Taille__2L!0&lt;R&lt;3</td></tr>
             <tr><td class="gc">__2S</td><td class="gd" data-i18n="grammar_b12">Réel en secondes</td><td class="gm">Reflex_Time__2S</td></tr>
             <tr><td class="gc">__1Q</td><td class="gd"><span data-i18n="grammar_b13">Entier en Trimestres (Q=Quarter)</span> <em><span data-i18n="grammar_word_rule">Règle</span> 20</em></td><td class="gm">2025__CPN1__1Q!0&lt;N&lt;5</td></tr>
+            <tr><td class="gc">__1P</td><td class="gd"><span data-i18n="grammar_b20">Entier en % (valeur déjà arrondie)</span></td><td class="gm">Couverture_Vaccinale_RR1__1P</td></tr>
             <tr><td class="gc" style="border-top:1px solid var(--border);padding-top:8px">__2P</td><td class="gd" style="border-top:1px solid var(--border)"><span data-i18n="grammar_b14">Réel en % · Proportion</span> <em><span data-i18n="grammar_word_rule">Règle</span> 11 ext.</em></td><td class="gm" style="border-top:1px solid var(--border)">Couverture_Vaccinale__2P!0&lt;R&lt;100</td></tr>
             <tr><td class="gc">__2V</td><td class="gd"><span data-i18n="grammar_b15">Réel en Volume (mL/L)</span> <em><span data-i18n="grammar_word_rule">Règle</span> 11 ext.</em></td><td class="gm">Dose_Vaccin__2V!0&lt;R&lt;10</td></tr>
             <tr><td class="gc">__2F</td><td class="gd"><span data-i18n="grammar_b16">Réel · Monnaie/Montant (XOF…)</span> <em><span data-i18n="grammar_word_rule">Règle</span> 11 ext.</em></td><td class="gm">Cout_Consultation__2F!0&lt;R&lt;100000</td></tr>
             <tr><td class="gc">__2I</td><td class="gd"><span data-i18n="grammar_b17">Réel · Indice/Score composite (z-score, DEA)</span> <em><span data-i18n="grammar_word_rule">Règle</span> 11 ext.</em></td><td class="gm">Score_Nutrition__2I</td></tr>
-            <tr><td class="gc">__G!start…</td><td class="gd"><span data-i18n="grammar_b18a">Variable générée automatiquement par Kobo (aucune saisie) ·</span> <code>!start</code> <code>!end</code> <code>!today</code> <code>!deviceid</code> <code>!username</code> <code>!phonenumber</code> <code>!audit</code> <span data-i18n="grammar_b18b">— remplace</span> <code>__E</code></td><td class="gm">Entretien__Debut__G!start</td></tr>
+            <tr><td class="gc">__G!start…</td><td class="gd"><span data-i18n="grammar_b18a">Variable générée automatiquement par Kobo (aucune saisie) ·</span> <code>!start</code> <code>!end</code> <code>!today</code> <code>!deviceid</code> <code>!username</code> <code>!phonenumber</code> <code>!audit</code> <span data-i18n="grammar_b18b">— jamais pour un identifiant/code, voir</span> <code>__E</code></td><td class="gm">Entretien__Debut__G!start</td></tr>
             <tr><td class="gc">__G!DMS</td><td class="gd"><span data-i18n="grammar_b19a">Géolocalisation geopoint (variable générée par Kobo) ·</span> <code>!DMS</code> <span data-i18n="grammar_word_or">ou</span> <code>!DD</code> <em><span data-i18n="grammar_word_rule">Règle</span> 19</em></td><td class="gm">Etablissement__Coordonnees__G!DMS</td></tr>
           </tbody>
         </table>
@@ -1343,8 +1345,8 @@
             <tr><td class="gd">Avez-vous bénéficié d'un accompagnement pour arrêter de fumer ?</td><td class="gc">Fumer_Arret_Accompagnement_Recu__B!boolean</td><td class="gm">Oui | Non</td></tr>
             <tr><td class="gd">Êtes-vous motivée pour arrêter de fumer ou de vapoter pendant la grossesse ?</td><td class="gc">Grossesse_Fumer_Arret_Motivation__X!1*1Motivation_</td><td class="gm">Très_motivée,Moyennement_motivée,Peu_motivée,Pas_motivée</td></tr>
             <tr><td class="gd">Êtes-vous motivée pour arrêter de fumer ou de vapoter pendant l'allaitement ?</td><td class="gc">Allaitement_Fumer_Arret_Motivation__X!1*1Motivation_</td><td class="gm">Très_motivée,Moyennement_motivée,Peu_motivée,Pas_motivée</td></tr>
-            <tr><td class="gd">Combien de consultations prénatales avez-vous effectuées ?</td><td class="gc">Nombre_Consultations_Prenatales__1</td><td class="gm">Nombre de consultations</td></tr>
-            <tr><td class="gd">Combien de consultations postnatales avez-vous effectuées ?</td><td class="gc">Nombre_Consultations_Postnatales__1</td><td class="gm">Nombre de consultations</td></tr>
+            <tr><td class="gd">Combien de consultations prénatales avez-vous effectuées ?</td><td class="gc">Nombre_Consultations_Prenatales__1N</td><td class="gm">Nombre de consultations</td></tr>
+            <tr><td class="gd">Combien de consultations postnatales avez-vous effectuées ?</td><td class="gc">Nombre_Consultations_Postnatales__1N</td><td class="gm">Nombre de consultations</td></tr>
             <tr><td class="gd">Avez-vous déjà eu des complications liées au tabac ?</td><td class="gc">Complication_Tabac__B!boolean</td><td class="gm">Oui | Non</td></tr>
             <tr><td class="gd">Votre entourage vous encourage-t-il à arrêter ?</td><td class="gc">Fumer_Arret_Encouragement_Entourage__B!boolean</td><td class="gm">Oui | Non</td></tr>
             <tr><td class="gd">Avez-vous participé à des ateliers de sensibilisation sur les méfaits du tabagisme ?</td><td class="gc">Fumer_Mefait_Participation_Sensibilisation__B!boolean</td><td class="gm">Oui | Non</td></tr>
@@ -1437,7 +1439,7 @@
               <td class="gc">15</td>
               <td class="gc">&lt;AAAA&gt;__Expression</td>
               <td class="gd" data-i18n="grammar_k4">Préfixe temporel absolu (série chronologique)</td>
-              <td class="gm">2025__AS__Population__1!0&lt;N&lt;1000000</td>
+              <td class="gm">2025__AS__Population__1N!0&lt;N&lt;1000000</td>
             </tr>
             <tr>
               <td class="gc">16</td>
@@ -3718,10 +3720,11 @@ function typeTag(code) {
   if (code.includes('__SRC')) return {label:'Multi', bg:'#2d1a3a', fg:'#d8b4fe'};
   if (code.includes('__X')) return {label:'Multi', bg:'#2d1a3a', fg:'#d8b4fe'};
   if (code.includes('__Z!1*Tel')) return {label: tt('type_telephone', null, 'Téléphone'), bg:'#1a3040', fg:'#67e8f9'};
+  if (code.includes('__E')) return {label: tt('pill_identifiant', null, 'Identifiant'), bg:'#2a2a1a', fg:'#d9c86a'};
   if (code.includes('__Z')) return {label: tt('pill_texte', null, 'Texte'), bg:'#3a2a1a', fg:'#fbbf24'};
   if (code.includes('__A')) return {label: tt('pill_date', null, 'Date'), bg:'#3a1a1a', fg:'#f87171'};
   if (code.includes('__P')) return {label: tt('pill_photo', null, 'Photo'), bg:'#3a1a2a', fg:'#f9a8d4'};
-  if (/__1(?:[YMWDH])?(?=!|$)/.test(code)) return {label: tt('pill_entier', null, 'Entier'), bg:'#1a2a3a', fg:'#67e8f9'};
+  if (/__1(?:[YMWDHUQPN])?(?=!|$)/.test(code)) return {label: tt('pill_entier', null, 'Entier'), bg:'#1a2a3a', fg:'#67e8f9'};
   return {label: tt('type_autre', null, 'Autre'), bg:'#2a2a2a', fg:'#94a3b8'};
 }
 
@@ -4902,14 +4905,15 @@ function getPhaktsDpfTables() {
     { code: '__X!1*Liste_', description: 'Choix multiples (select_multiple) — séparateur pipe', statut: 'Confirmé' },
     { code: '__SRC!1*Source_', description: "Source d'information (choix multiple)", statut: 'Confirmé' },
     { code: '__Z!1*Expression', description: 'Texte libre (free text)', statut: 'Confirmé' },
-    { code: '__Z!1*Tel', description: 'Numéro de téléphone (texte + regex ^\+?[0-9 ]{8,20}$ — jamais __1)', statut: 'Confirmé' },
-    { code: '__G!start…', description: 'Variable générée automatiquement par Kobo (!start, !end, !today, !deviceid, !username, !phonenumber, !audit) — remplace __E', statut: 'Confirmé' },
+    { code: '__Z!1*Tel', description: 'Numéro de téléphone (texte + regex ^\+?[0-9 ]{8,20}$ — jamais __1N)', statut: 'Confirmé' },
+    { code: '__E', description: 'Identifiant / code (généré ou saisi) — ex. Code_Superviseur__E, Etablissement__Id__E', statut: 'Confirmé — Dictionnaire PHAKTS mis à jour (03/12/2026)' },
+    { code: '__G!start…', description: 'Variable générée automatiquement par Kobo (!start, !end, !today, !deviceid, !username, !phonenumber, !audit) — jamais pour un identifiant/code, voir __E', statut: 'Confirmé' },
     { code: '__A!YYYY/MM/DD', description: 'Date ISO 8601 ; range: 2000/01/01<A<2026/12/31', statut: 'Confirmé — Règle 14 ext.' },
     { code: '__G!DMS', description: 'Géolocalisation geopoint (!DMS ou !DD), variable générée par Kobo', statut: 'Confirmé — Règle 19' },
     { code: '__P!photo', description: 'Capture photo (type XLSForm "image") — aucune convention officielle antérieure', statut: "Proposition — à valider par l'équipe SPAD" },
   ];
   const numData = [
-    { code: '__1', type: 'Entier générique', exemple: 'Score__1', statut: 'Confirmé' },
+    { code: '__1N', type: 'Entier Naturel pur (sans unité)', exemple: 'Score__1N', statut: 'Confirmé — Dictionnaire PHAKTS mis à jour (03/12/2026, remplace __1 nu)' },
     { code: '__1Y!Y', type: 'Entier en Années', exemple: 'Age__1Y!0<N<120', statut: 'Confirmé' },
     { code: '__1M!M', type: 'Entier en Mois', exemple: 'Grossesse__1M!0<N<24', statut: 'Confirmé' },
     { code: '__1W!W', type: 'Entier en Semaines', exemple: 'Age_Gestationnel__1W!0<N<42', statut: 'Confirmé' },
@@ -4917,7 +4921,8 @@ function getPhaktsDpfTables() {
     { code: '__1H', type: 'Entier en Heures', exemple: 'Duree_Care__1H', statut: 'Confirmé' },
     { code: '__1U', type: 'Entier en Minutes', exemple: 'Monitoring_Time__1U', statut: 'Confirmé' },
     { code: '__1Q', type: 'Entier en Trimestres (Q=Quarter)', exemple: '2025__CPN1__1Q!0<N<5', statut: 'Confirmé — Règle 20' },
-    { code: '__2', type: 'Réel pur', exemple: 'BMI__2', statut: 'Confirmé' },
+    { code: '__1P', type: 'Entier en % (valeur déjà arrondie)', exemple: 'Couverture_Vaccinale_RR1__1P', statut: 'Confirmé — Dictionnaire PHAKTS mis à jour (03/12/2026)' },
+    { code: '__2R', type: 'Réel pur (sans unité)', exemple: 'BMI__2R', statut: 'Confirmé — Dictionnaire PHAKTS mis à jour (03/12/2026, remplace __2 nu)' },
     { code: '__2K', type: 'Réel en Kg', exemple: 'Poids__2K!0<R<300', statut: 'Confirmé' },
     { code: '__2T', type: 'Réel en °C', exemple: 'Temperature__2T!35<R<42', statut: 'Confirmé' },
     { code: '__2L', type: 'Réel en mètres', exemple: 'Taille__2L!0<R<3', statut: 'Confirmé' },
@@ -5689,7 +5694,7 @@ function inferSkipRulesInPlace(items) {
       .replace(/\s+/g, ' ')
       .trim();
 
-  const isCount = (it) => it && /__1[YMWD]?!/.test(String(it.pf_question || ''));
+  const isCount = (it) => it && /__1[YMWDHUQPN]?(?:!|$)/.test(String(it.pf_question || ''));
   const keywordMatches = [];
 
   // Fréquence de chaque mot (≥5 lettres, hors mots-outils FR) à travers TOUS
@@ -5940,12 +5945,12 @@ function inferModalites(code) {
   if (/__1D/.test(code)) return 'Jours';
   if (/__1H/.test(code)) return 'Heures';
   if (/__1U/.test(code)) return 'Minutes';
-  if (/__1(?![a-zA-Z])/.test(code)) return 'Nombre entier';
+  if (/__1N?(?![a-zA-Z])/.test(code)) return 'Nombre entier';
   if (/__2K/.test(code)) return 'Réel en Kg';
   if (/__2T/.test(code)) return 'Réel en °C';
   if (/__2L/.test(code)) return 'Réel en mètres';
   if (/__2S/.test(code)) return 'Réel en secondes';
-  if (/__2(?![a-zA-Z])/.test(code)) return 'Réel';
+  if (/__2R?(?![a-zA-Z])/.test(code)) return 'Réel';
   if (/__A(?![a-z])/i.test(code)) return 'Date (YYYY/MM/DD)';
   if (/__Z!1\*Tel/.test(code)) return 'Numéro de téléphone (ex: 0XXXXXXXXX)';
   if (/__Z(?![a-z])/i.test(code)) return 'Texte libre';
@@ -5972,7 +5977,7 @@ function detectAdminReferenceField(libelle, normalized) {
   if (rawWordCount > 10) return null;
   // Une valeur SAISIE au sujet de l'unité (code DHIS2, téléphone, nombre…)
   // n'est pas le choix de l'unité dans le référentiel : elle se code __Z
-  // (ou __Z!1*Tel, __1…), jamais Admin_ — ex. « Code DHIS2 de
+  // (ou __Z!1*Tel, __1N…), jamais Admin_ — ex. « Code DHIS2 de
   // l'établissement », « Téléphone de l'enquêteur ».
   if (/\b(code|codes|identifiant|id|dhis2|numero|telephone|tel|contact|whatsapp|portable|mobile|nombre|combien|age|date|heure|coordonnees|gps|geolocalisation|email|courriel|adresse|saisie?s?)\b/.test(normalized)) {
     return null;
@@ -6058,7 +6063,7 @@ function inferCode(libelle, normalized) {
     if (/\b(jour)\b/i.test(libelle)) return { libelle, pf_question: radical + '__1D', pf_modalites: 'Jours (entier)' };
     if (/\b(heure)\b/i.test(libelle)) return { libelle, pf_question: radical + '__1H', pf_modalites: 'Heures (entier)' };
     if (/\b(minute)\b/i.test(libelle)) return { libelle, pf_question: radical + '__1U', pf_modalites: 'Minutes (entier)' };
-    return { libelle, pf_question: radical + '__1', pf_modalites: 'Nombre entier' };
+    return { libelle, pf_question: radical + '__1N', pf_modalites: 'Nombre entier' };
   }
   if (/\b(poids|kg|kilo)/i.test(libelle)) {
     return { libelle, pf_question: radical + '__2K!0<R<300', pf_modalites: 'Réel en Kg' };
@@ -6070,22 +6075,22 @@ function inferCode(libelle, normalized) {
     return { libelle, pf_question: radical + '__2T!35<R<42', pf_modalites: 'Réel en °C' };
   }
   if (/\b(pression|tension).*\b(systol)/i.test(libelle)) {
-    return { libelle, pf_question: radical + '__2!50<R<250', pf_modalites: 'Réel mmHg (systolique)' };
+    return { libelle, pf_question: radical + '__2R!50<R<250', pf_modalites: 'Réel mmHg (systolique)' };
   }
   if (/\b(pression|tension).*\b(diastol)/i.test(libelle)) {
-    return { libelle, pf_question: radical + '__2!30<R<150', pf_modalites: 'Réel mmHg (diastolique)' };
+    return { libelle, pf_question: radical + '__2R!30<R<150', pf_modalites: 'Réel mmHg (diastolique)' };
   }
   if (/\b(frequence cardiaque|rythme cardiaque|pouls|bpm)/i.test(libelle)) {
-    return { libelle, pf_question: radical + '__1!30<N<250', pf_modalites: 'Entier bpm' };
+    return { libelle, pf_question: radical + '__1N!30<N<250', pf_modalites: 'Entier bpm' };
   }
   if (/\b(saturation|spo2|o2)/i.test(libelle)) {
-    return { libelle, pf_question: radical + '__2!60<R<100', pf_modalites: 'Réel %' };
+    return { libelle, pf_question: radical + '__2R!60<R<100', pf_modalites: 'Réel %' };
   }
   if (/\b(glyc.mie|glucose|sucre.*sang)/i.test(libelle)) {
-    return { libelle, pf_question: radical + '__2!0<R<30', pf_modalites: 'Réel g/L' };
+    return { libelle, pf_question: radical + '__2R!0<R<30', pf_modalites: 'Réel g/L' };
   }
   if (/\b(imc|bmi|indice.*masse)/i.test(libelle)) {
-    return { libelle, pf_question: radical + '__2', pf_modalites: 'Réel (sans unité)' };
+    return { libelle, pf_question: radical + '__2R', pf_modalites: 'Réel (sans unité)' };
   }
   if (/\b(date|quand)\b/i.test(libelle)) {
     return { libelle, pf_question: radical + '__A', pf_modalites: 'Date (YYYY/MM/DD)' };
@@ -6158,7 +6163,7 @@ function codifyFromLibelleAndModalites(libelle, existingModalites) {
   }
   // Nombre entier
   if (modLower.includes('nombre entier')) {
-    return { pf_question: radical + '__1', pf_modalites: 'Nombre entier' };
+    return { pf_question: radical + '__1N', pf_modalites: 'Nombre entier' };
   }
   // Texte / Texte libre
   if (modLower === 'texte' || modLower === 'texte libre') {
@@ -6166,7 +6171,7 @@ function codifyFromLibelleAndModalites(libelle, existingModalites) {
   }
   // Réel
   if (/^r[ée]el\b/.test(modLower)) {
-    return { pf_question: radical + '__2', pf_modalites: mod };
+    return { pf_question: radical + '__2R', pf_modalites: mod };
   }
   // Date (courte mention, pas une vraie liste de choix qui contiendrait "date")
   if (/^date\b/.test(modLower) && mod.length < 20) {
@@ -6239,8 +6244,8 @@ function editorRenderAll() {
         '<option value="boolean"' + (row.type === 'boolean' ? ' selected' : '') + '>Boolean (Oui/Non)</option>' +
         '<option value="select_one"' + (row.type === 'select_one' ? ' selected' : '') + '>Choix unique</option>' +
         '<option value="select_multiple"' + (row.type === 'select_multiple' ? ' selected' : '') + '>Choix multiples</option>' +
-        '<option value="integer"' + (row.type === 'integer' ? ' selected' : '') + '>Entier (__1)</option>' +
-        '<option value="real"' + (row.type === 'real' ? ' selected' : '') + '>Réel (__2)</option>' +
+        '<option value="integer"' + (row.type === 'integer' ? ' selected' : '') + '>Entier (__1N)</option>' +
+        '<option value="real"' + (row.type === 'real' ? ' selected' : '') + '>Réel (__2R)</option>' +
         '<option value="real_kg"' + (row.type === 'real_kg' ? ' selected' : '') + '>Poids kg (__2K)</option>' +
         '<option value="real_temp"' + (row.type === 'real_temp' ? ' selected' : '') + '>Température (__2T)</option>' +
         '<option value="real_length"' + (row.type === 'real_length' ? ' selected' : '') + '>Longueur m (__2L)</option>' +
@@ -6415,11 +6420,11 @@ function sanitizeKoboName(name) {
 
 function buildXlsNameFromCode(codePart) {
   // Conserve le radical + le marqueur de type PHAKTS tel quel, double
-  // underscore inclus (ex. "Numero_Questionnaire__1", "Region_Sanitaire__X")
+  // underscore inclus (ex. "Numero_Questionnaire__1N", "Region_Sanitaire__X")
   // — c'est le code PHAKTS de PF/Question, moins la partie contrainte après
   // le "!" déjà retirée par l'appelant. Ne nettoie QUE les caractères
   // invalides pour un nom XLSForm ; ne collapse plus "__" en "_" (bug réel :
-  // "Numero_Questionnaire__1" devenait "Numero_Questionnaire_1", perdant le
+  // "Numero_Questionnaire__1N" devenait "Numero_Questionnaire_1N", perdant le
   // double underscore qui délimite le radical du marqueur de type).
   const rawName = String(codePart || '').replace(/[^a-zA-Z0-9_]/g,'');
   return /^[a-zA-Z]/.test(rawName) ? rawName.substring(0,63) : 'q_' + rawName.substring(0,61);
@@ -6495,7 +6500,7 @@ function buildDefaultConstraint(pfQuestion, constraintPart, type, libelle) {
   }
 
   // __2I (indice / z-score) peut être négatif : pas de plancher à 0
-  if ((/__1\b/.test(pfQuestion) || /^(integer|decimal)$/.test(type)) && PHAKTS_CORE.classifyCode(pfQuestion).unit !== 'I') {
+  if ((/__1N?\b/.test(pfQuestion) || /^(integer|decimal)$/.test(type)) && PHAKTS_CORE.classifyCode(pfQuestion).unit !== 'I') {
     return {
       expression: '. >= 0',
       message: 'La valeur doit etre superieure ou egale a 0.'

@@ -41,8 +41,8 @@ test('accents, espaces, caractères interdits et casse dans le code', () => {
 
 test('CamelCase : Doses_FievreJaune → Doses_Fievre_Jaune, mais HepB reste intact', () => {
   const r = audit([q('Doses_FievreJaune__1', ''), q('Doses_DN_HepB__1', '')]);
-  assert.equal(r.items[0].corrected.pf_question, 'Doses_Fievre_Jaune__1');
-  assert.equal(r.items[1].corrected.pf_question, 'Doses_DN_HepB__1');
+  assert.equal(r.items[0].corrected.pf_question, 'Doses_Fievre_Jaune__1N');
+  assert.equal(r.items[1].corrected.pf_question, 'Doses_DN_HepB__1N');
 });
 
 test('affixe séparé par un seul « _ » (nom XLSForm abîmé) et affixe en minuscules', () => {
@@ -59,16 +59,33 @@ test('code sans affixe : Critique, jamais corrigé en silence', () => {
   assert.equal(f.applied, false);
 });
 
-test('unités : 1C inconnue (à valider), 1N ramenée à __1 d\'office (décision du 02/11/2026)', () => {
-  const r = audit([q('Cout_Transport__1C!C', 'Montant', '', 'Coût du transport (CFA)'), q('Nb_Enfants__1N!N', 'Nombre', '', 'Nombre d\'enfants')]);
+test('unités : 1C inconnue (à valider), __1 nu corrigé en __1N d\'office (Dictionnaire PHAKTS mis à jour du 03/12/2026)', () => {
+  const r = audit([q('Cout_Transport__1C!C', 'Montant', '', 'Coût du transport (CFA)'), q('Nb_Enfants__1!N', 'Nombre', '', 'Nombre d\'enfants')]);
   const bad = rule(r, 'affixe.unite_inconnue', 0);
   assert.equal(bad.auto, false);
   assert.equal(bad.after, 'Cout_Transport__1!C');
   assert.match(bad.action, /2F/);
-  const n = rule(r, 'affixe.unite_N', 1);
+  const n = rule(r, 'affixe.unite_manquante', 1);
   assert.equal(n.auto, true);
-  assert.equal(n.source, AUDIT.SRC.DECISION);
-  assert.equal(r.items[1].corrected.pf_question, 'Nb_Enfants__1!N');
+  assert.equal(n.source, AUDIT.SRC.MAJ_DICTIONNAIRE);
+  assert.equal(r.items[1].corrected.pf_question, 'Nb_Enfants__1N!N');
+});
+
+test('__2 nu corrigé en __2R d\'office, sans hypothèse d\'unité (Dictionnaire PHAKTS mis à jour)', () => {
+  const r = audit(q('Score_Risque__2', '', '', 'Score de risque composite'));
+  const f = rule(r, 'affixe.unite_manquante');
+  assert.equal(f.auto, true);
+  assert.equal(r.items[0].corrected.pf_question, 'Score_Risque__2R');
+});
+
+test('__E (identifiant / code, généré ou saisi) accepté sans écart (Dictionnaire PHAKTS mis à jour)', () => {
+  const r = audit([
+    q('Code_Superviseur__E', '', '', 'Code du superviseur'),
+    q('Enqueteur__Nom__E', '', '', "Nom de l'enquêteur"),
+  ]);
+  assert.equal(ids(r, 0).includes('affixe.E_supprime'), false);
+  assert.equal(r.items[0].corrected.pf_question, 'Code_Superviseur__E!1*Expression');
+  assert.equal(r.items[1].corrected.pf_question, 'Enqueteur__Nom__E!1*Expression');
 });
 
 test('ancienne écriture du GPS __G__X → __G!DMS', () => {
@@ -153,16 +170,17 @@ test('libellé et type : Combien / Quel / Pourquoi codés en booléen, âge en t
   assert.ok(rule(r, 'type.age', 3));
 });
 
-test('couverture vaccinale en réel sans __2P : une seule alerte, plage conservée', () => {
+test('couverture vaccinale en réel sans __2P : une seule alerte (unité du libellé détectée dès l\'affixe), plage conservée', () => {
   const r = audit(q('Couverture_Vaccinale_Rougeole__2!0<R<200', '0<R<200', '', 'Quelle a été la couverture vaccinale (%) pour la rougeole ?'));
-  const f = rule(r, 'type.pourcentage');
+  const f = rule(r, 'affixe.unite_manquante');
   assert.equal(f.after, 'Couverture_Vaccinale_Rougeole__2P!0<R<200');
+  assert.equal(ids(r).includes('type.pourcentage'), false);
   assert.equal(ids(r).includes('type.unite_libelle'), false);
 });
 
-test('unité explicite du libellé : « en mois » avec __1N', () => {
+test('unité explicite du libellé : « en mois » avec __1N (déjà un affixe valide, reclassé par la sémantique)', () => {
   const r = audit(q('Age_Enfant_Mois__1N!N', 'Nombre', '', 'Age de l\'enfant (en mois)'));
-  assert.equal(rule(r, 'affixe.unite_N').after, 'Age_Enfant_Mois__1M!N');
+  assert.equal(rule(r, 'type.unite_libelle').after, 'Age_Enfant_Mois__1M!N');
 });
 
 // ── Modalités ───────────────────────────────────────────────────────────────
@@ -291,8 +309,9 @@ test('normalizeDpfCode : codes du DPF mis aux normes, en-têtes et cellules sans
   assert.equal(n('Drainage__Eaux_Type_X'), 'Drainage__Eaux_Type__X');
   assert.equal(n('Eau_Potable__Netoyage_Contenant__Régulier__C'), 'Eau_Potable__Nettoyage_Contenant__Regulier__C');
   assert.equal(n('Connaissance_Risque__Fumer__SRC__X'), 'Connaissance_Risque__Fumer__SRC');
-  assert.equal(n('Menage__Taille__1N'), 'Menage__Taille__1');
-  assert.equal(n('Cigarette__Conso___QTE__1'), 'Cigarette__Conso__QTE__1');
+  assert.equal(n('Menage__Taille__1'), 'Menage__Taille__1N');
+  assert.equal(n('Cigarette__Conso___QTE__1'), 'Cigarette__Conso__QTE__1N');
+  assert.equal(AUDIT.normalizeDpfCode('Menage__Taille__1N').changed, false);
   assert.equal(n('Zone_Habitation__X '), 'Zone_Habitation__X');
   assert.equal(n('Menage__Cuisson__Combustible__X!1*1Combustible_Cuisson_'), 'Menage__Cuisson__Combustible__X!1*1Combustible_Cuisson_');
   assert.equal(AUDIT.normalizeDpfCode('Age__1Y').changed, false);
@@ -359,7 +378,7 @@ test('skip : deux corrections acceptées se cumulent (pas d\'état périmé)', (
 
 test('skip : valeur hors liste, booléen comparé à autre chose que Oui/Non, source posée après', () => {
   const r1 = audit([q('Fumer_Type__X!1*1Fumer_Type_', 'Fumer_Type_=[Cigarette,Pipe]', '', 'Type'), q('Conso__1', '', 'Fumer_Type__X = Cigarete -> @Conso__1', 'Combien ?')]);
-  assert.equal(rule(r1, 'skip.valeur', 1).after, 'Fumer_Type__X = Cigarette -> @Conso__1');
+  assert.equal(rule(r1, 'skip.valeur', 1).after, 'Fumer_Type__X = Cigarette -> @Conso__1N');
   const r2 = audit([q('A__B!boolean', 'Oui | Non'), q('B__1', '', 'A__B = Peut-etre -> @B__1')]);
   assert.ok(rule(r2, 'skip.valeur', 1));
   const r3 = audit([q('B__1', '', 'A__B = Oui -> @B__1'), q('A__B!boolean', 'Oui | Non')]);
@@ -369,7 +388,7 @@ test('skip : valeur hors liste, booléen comparé à autre chose que Oui/Non, so
 test('skip : la graphie d\'une source renommée suit la correction du code', () => {
   const r = audit([q('Enfant_Né__B!boolean', 'Oui | Non'), q('Suite__1', '', 'Enfant_Né__B = Oui -> @Suite__1')]);
   assert.equal(r.items[0].corrected.pf_question, 'Enfant_Ne__B!boolean');
-  assert.equal(r.items[1].corrected.pf_skip, 'Enfant_Ne__B = Oui -> @Suite__1');
+  assert.equal(r.items[1].corrected.pf_skip, 'Enfant_Ne__B = Oui -> @Suite__1N');
 });
 
 test('skip : « Si oui » sans règle écrite est signalé avec la règle à écrire', () => {
@@ -467,7 +486,7 @@ test('stabilité : un questionnaire corrigé ne produit plus aucune correction a
 });
 
 // ── Registre et lecture de fichiers ─────────────────────────────────────────
-test('le registre par défaut est chargé (variables du DPF du 29/10/2026)', () => {
+test('le registre par défaut est chargé (Dictionnaire PHAKTS mis à jour du 03/12/2026)', () => {
   assert.ok(AUDIT.defaultRegistry.variables.length >= 290);
   assert.ok(AUDIT.defaultRegistry.variables.some(v => v.code === 'Age__1Y'));
 });
@@ -650,11 +669,11 @@ test('doublon de code : un code distinct est proposé d\'après le mot qui diff�
   const r = audit(items);
   assert.equal(findingsOf(r, 0).some(f => f.rule === 'doublon.code'), false);
   const f1 = rule(r, 'doublon.code', 1), f2 = rule(r, 'doublon.code', 2);
-  assert.equal(f1.after, 'Nombre_Doses_VPO__1');
-  assert.equal(f2.after, 'Nombre_Doses_Fievre_Jaune__1');
+  assert.equal(f1.after, 'Nombre_Doses_VPO__1N');
+  assert.equal(f2.after, 'Nombre_Doses_Fievre_Jaune__1N');
   assert.equal(f1.applied, false);
   const ok = audit(items, { accepted: new Set([f1.id, f2.id]) });
-  assert.deepEqual(ok.items.map(i => i.corrected.pf_question), ['Nombre_Doses__1', 'Nombre_Doses_VPO__1', 'Nombre_Doses_Fievre_Jaune__1']);
+  assert.deepEqual(ok.items.map(i => i.corrected.pf_question), ['Nombre_Doses__1N', 'Nombre_Doses_VPO__1N', 'Nombre_Doses_Fievre_Jaune__1N']);
 });
 
 test('doublon de code : une question répétée (même libellé) n\'est pas renommée', () => {

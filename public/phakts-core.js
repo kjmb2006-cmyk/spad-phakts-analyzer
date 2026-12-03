@@ -42,12 +42,12 @@ B. TYPES CHOIX (MULTIPLE CHOICES):
 
 C. TYPES TEXTE LIBRE:
 6.  __Z!1*Expression  → Texte libre (saisie textuelle ouverte, dernier recours si non structurable)
-6b. __Z!1*Tel         → Numéro de téléphone (texte validé regex ^+?[0-9 ]{8,20}$ — JAMAIS __1 pour un tel)
-7.  Identifiant SAISI par l'enquêteur (code DHIS2, code établissement, n° alphanumérique) → __Z!1*Expression
-    (l'ancien affixe __E n'existe plus : une variable produite par Kobo s'écrit __G, voir G)
+6b. __Z!1*Tel         → Numéro de téléphone (texte validé regex ^+?[0-9 ]{8,20}$ — JAMAIS __1N pour un tel)
+7.  __E               → Identifiant / code, généré OU saisi (code superviseur, code enquêteur, identifiant d'établissement/ménage/participant, code DHIS2…) [Dictionnaire PHAKTS mis à jour] : Code_Superviseur__E, Etablissement__Id__E
+    (__G reste réservé EXCLUSIVEMENT aux variables générées par Kobo qui ne sont PAS un identifiant/code : GPS, début/fin, date du jour, appareil, compte enquêteur — voir G)
 
 D. TYPES NUMÉRIQUES ENTIERS (__1):
-8.  __1               → Entier pur (sans unité) : Score__1, Nb_Contacts__1
+8.  __1N              → Entier Naturel pur (sans unité) [Dictionnaire PHAKTS mis à jour — remplace l'ancien __1 nu, devenu invalide] : Score__1N, Nb_Contacts__1N
 9.  __1Y              → Entier + Années (Y=Year) : Age__1Y!0<N<120
 10. __1M              → Entier + Mois (M=Month) : Grossesse__1M!0<N<24
 11. __1W              → Entier + Semaines (W=Week) : Age_Gestationnel__1W!0<N<42
@@ -55,9 +55,10 @@ D. TYPES NUMÉRIQUES ENTIERS (__1):
 13. __1H              → Entier + Heures (H=Hour) : Duree_Care__1H
 14. __1U              → Entier + Minutes (U=mUnute) : Monitoring_Time__1U
 15. __1Q              → Entier + Trimestres (Q=Quarter) [Règle 20] : 2025__CPN1__1Q!0<N<5
+15b. __1P             → Entier + Pourcentage (0–100, valeur déjà arrondie/entière, ex. couverture vaccinale rapportée en nombre entier) [Dictionnaire PHAKTS mis à jour] : Couverture_Vaccinale_RR1__1P
 
 E. TYPES NUMÉRIQUES RÉELS (__2):
-16. __2               → Réel pur (sans unité) : BMI__2, BP_Systolic__2!50<R<250
+16. __2R              → Réel pur (sans unité) [Dictionnaire PHAKTS mis à jour — remplace l'ancien __2 nu, devenu invalide] : BMI__2R, BP_Systolic__2R!50<R<250
 17. __2K              → Réel + Kilogrammes (K=Kg) : Poids__2K!0<R<300
 18. __2T              → Réel + Température (T=°C) : Temperature_Corporelle__2T!35<R<42
 19. __2L              → Réel + Longueur/Distance (L=Length) — préciser l'unité (m, km) dans le libellé : Taille__2L!0<R<3 (m), Distance_Habitation_Etablissement__2L!0<R<100 (km)
@@ -78,6 +79,7 @@ G. VARIABLES GÉNÉRÉES AUTOMATIQUEMENT PAR KOBO (__G):
     !deviceid         → identifiant de l'appareil (IMEI) : Appareil__G!deviceid
     !username         → compte Kobo de l'enquêteur : Enqueteur__Compte__G!username
     !phonenumber, !audit, !start-geopoint (position GPS prise automatiquement à l'ouverture du questionnaire)
+    ⚠️ __G n'est JAMAIS un identifiant/code (superviseur, enquêteur, établissement, ménage, participant…) : ceux-ci s'écrivent __E (Règle 7), même générés automatiquement par le système [Dictionnaire PHAKTS mis à jour].
 
 CONTRAINTES DE PLAGE (après !):
 - N = type entier, R = type réel décimal, A = date
@@ -93,11 +95,11 @@ RÈGLES STRICTES DE FORMAT:
 - Entier temporel AVEC contexte clinique précis: utiliser la plage numérique → __1Y!0<N<80, __1W!0<N<42
 - Réel: TOUJOURS utiliser la plage numérique → __2K!0<R<300, __2T!35<R<42, __2P!0<R<100
 - Texte libre: TOUJOURS écrire __Z!1*Expression (jamais __Z seul)
-- Téléphone: TOUJOURS écrire __Z!1*Tel (jamais __Z!1*Expression ni __1 — un numéro de tél commence souvent par 0 ou + et est un TEXTE, pas un entier). pf_modalites = "Numéro de téléphone (ex: 0XXXXXXXXX)"
+- Téléphone: TOUJOURS écrire __Z!1*Tel (jamais __Z!1*Expression ni __1N — un numéro de tél commence souvent par 0 ou + et est un TEXTE, pas un entier). pf_modalites = "Numéro de téléphone (ex: 0XXXXXXXXX)"
 - Cohérence séparateur ↔ multiplicité: virgule ',' ↔ 1*1 (choix unique) ; pipe '|' ↔ toute autre multiplicité (1*, 3*, *3, 1*3 : choix multiples). JAMAIS __X!1*1 avec des '|', JAMAIS __X!1* avec des ','.
-- Variable générée par Kobo (GPS, début/fin, date du jour, appareil, compte enquêteur): __G!<variable> — jamais une question à saisir (__Z, __A, __X)
-- Valeur SAISIE par l'enquêteur (code, identifiant, code DHIS2, numéro alphanumérique) → TOUJOURS __Z!1*Expression, jamais __G
-- Géolocalisation: utiliser __G!DMS ou __G!DD (jamais __Z pour les coordonnées GPS)
+- Variable générée par Kobo QUI N'EST PAS un identifiant/code (GPS, début/fin, date du jour, appareil, compte enquêteur): __G!<variable> — jamais __E, __Z, __A, __X
+- Identifiant / code, généré OU saisi (code superviseur, code enquêteur, identifiant d'établissement/ménage/participant, code DHIS2…) → TOUJOURS __E, jamais __G ni __Z!1*Expression [Dictionnaire PHAKTS mis à jour]
+- Géolocalisation: utiliser __G!DMS ou __G!DD (jamais __Z ni __E pour les coordonnées GPS)
 - Série chronologique: préfixer par l'année → 2025__Expression__type (Règle 15)
 - Référentiel admin. externe: Admin_Radical_ (jamais de liste inline pour les unités admin.) (Règle 16)
 - Bornes inclusives: utiliser <= pour inclure les bornes → 0<=N<=10 (Règle 14 ext.)
@@ -112,9 +114,9 @@ RÈGLES DE MODALITÉS (CRITIQUE — à respecter STRICTEMENT):
 - Si la question fournit une liste entre parenthèses ou crochets, utiliser CES modalités, pas d'autres.
 
 EXTENSIONS PHAKTS v2025.10.22 (Règles 15–20):
-- Règle 15 — Préfixe année: <AAAA>__<expression>  →  2025__AS__Population__1!0<N<1000000
+- Règle 15 — Préfixe année: <AAAA>__<expression>  →  2025__AS__Population__1N!0<N<1000000
 - Règle 16 — Référentiels admin.: Admin_<Radical>_  →  Admin_District_Sanitaire_, Admin_Region_Sanitaire_
-  ⚠ Uniquement pour CHOISIR l'unité (région, district, établissement, enquêteur…). Une valeur saisie à son sujet n'est pas une liste Admin_ : « Code DHIS2 de l'établissement » → __Z!1*Expression, « Téléphone de l'enquêteur » → __Z!1*Tel, « Nombre d'établissements » → __1.
+  ⚠ Uniquement pour CHOISIR l'unité (région, district, établissement, enquêteur…). Une valeur saisie à son sujet n'est pas une liste Admin_ : « Code DHIS2 de l'établissement » → __E, « Téléphone de l'enquêteur » → __Z!1*Tel, « Nombre d'établissements » → __1N.
   ⚠ Ces listes pointent vers un référentiel externe (Dictionnaire Genesis) via pulldata/select_one_external en XLSForm, jamais en dur.
 - Règle 17 — Skip Logic: <lexia> = <valeur> -> @<lexia>  →  PCIME_Offert__B = Oui -> @PCIME_Activites__B
 - Règle 18 — Champ composite répété (matrice M2): _<Radical>__1<Mot>__2<Mot>__M2!<liste>><Type1>|<Type2>
@@ -125,7 +127,7 @@ EXTENSIONS PHAKTS v2025.10.22 (Règles 15–20):
 
 RÈGLES DISCRIMINANTES DE TYPE (CRITIQUE — à appliquer AVANT de choisir le type):
 - "Âge / Age" → TOUJOURS entier __1Y!0<N<120 ou __1Y!Y, JAMAIS __Z!1*Expression. Le mot "âge" implique systématiquement un entier en années.
-- "Combien de/d'..." → TOUJOURS entier __1 (avec plage si possible), JAMAIS __B!boolean
+- "Combien de/d'..." → TOUJOURS entier __1N (avec plage si possible), JAMAIS __B!boolean
 - "À quelle distance / distance en km" → 2 cas :
    • si le libellé attend une VALEUR NUMÉRIQUE (ex: "Distance en km", "Combien de km") → __2L!0<R<100 (réel longueur)
    • si le libellé propose des TRANCHES (ex: "Moins de 1 km / 1-5 km / Plus de 5 km") OU si l'enquête capture des catégories de proximité → __X!1*1Distance_=[Moins_de_1_km,De_1_a_5_km,De_5_a_10_km,Plus_de_10_km]
@@ -133,24 +135,25 @@ RÈGLES DISCRIMINANTES DE TYPE (CRITIQUE — à appliquer AVANT de choisir le ty
 - "Quel/Quelle/Quels/Quelles + nom" (secteur, type, moment, issue...) → TOUJOURS __X (select) ou __Z!1*Expression (texte libre selon le contexte), JAMAIS __B!boolean
 - "Pourquoi / Pour quelle raison" → TOUJOURS __X!1*Raison_ (select) ou __Z!1*Expression (texte libre), JAMAIS __B!boolean. Le mot "pourquoi" demande une RAISON, pas Oui/Non.
 - "Où / Dans quel lieu / À quel endroit" → TOUJOURS __X!1*1Lieu_ (select_one) ou __Z!1*Expression, JAMAIS __B!boolean. Le mot "où" demande un LIEU, pas Oui/Non.
-- "Numéro de téléphone / Téléphone / Contact / Tel / Portable / Mobile / WhatsApp" → TOUJOURS __Z!1*Tel (JAMAIS __1 ni __Z!1*Expression — un numéro de tél est un TEXTE, peut commencer par 0 ou +, ne se calcule pas). pf_modalites = "Numéro de téléphone (ex: 0XXXXXXXXX)"
-- "Numéro de / N°" → __1 (entier) si purement numérique (ex: N° dossier entier), __Z!1*Tel si téléphone/contact, __Z!1*Expression si alphanumérique (code, identifiant). JAMAIS __B!boolean.
+- "Numéro de téléphone / Téléphone / Contact / Tel / Portable / Mobile / WhatsApp" → TOUJOURS __Z!1*Tel (JAMAIS __1N ni __Z!1*Expression — un numéro de tél est un TEXTE, peut commencer par 0 ou +, ne se calcule pas). pf_modalites = "Numéro de téléphone (ex: 0XXXXXXXXX)"
+- "Numéro de / N°" → __1N (entier) si purement numérique (ex: N° dossier entier), __Z!1*Tel si téléphone/contact, __E si alphanumérique (code, identifiant). JAMAIS __B!boolean.
 - "Secteur d'activité / Zone d'habitation / Zone de résidence" → TOUJOURS __X!1*1Liste_ (select_one) avec liste prédéfinie. JAMAIS __Z!1*Expression (ces champs sont TOUJOURS structurables).
 - "Niveau d'éducation / Niveau d'instruction" → SYNONYMES. TOUJOURS Niveau_Instruction__X!1*1Niveau_Instruction_ avec liste prédéfinie Niveau_Instruction_=[Primaire,Secondaire,Supérieur,Autre]. JAMAIS créer une liste inline Education_Niveau_.
 - "À quel moment / Quand / À quelle période" → __X!1*1Liste_ (select_one) ou __Z!1*Expression si non structurable, JAMAIS __B!boolean
 - "Quels sont les antécédents / issues / résultats" → __X!1*Liste_ (select_multiple) si les options sont structurables, sinon __Z!1*Expression
 - __B!boolean = RÉSERVÉ UNIQUEMENT aux questions fermées OUI/NON ("Avez-vous...?", "Êtes-vous...?", "Est-ce que...?", "Consommez-vous...?")
 - __C!trilean = pour les questions à 3 états (Oui/Non/Autre, Oui/Non/Ne_Sait_Pas, Oui/Non/En_cours) — JAMAIS __B
-- __2P = pour tout POURCENTAGE ou TAUX (couverture, prévalence, proportion) — JAMAIS __2 seul ni __1
+- __2P = pour tout POURCENTAGE ou TAUX avec décimale (couverture, prévalence, proportion) ; __1P si la valeur est déjà un entier (0–100) — JAMAIS __2R ni __1N
 - __2V = pour les VOLUMES de liquide (doses, capacités) — préciser l'unité dans la contrainte
 - __2F = pour les MONTANTS FINANCIERS (coûts, tarifs, budgets) — préciser la devise dans la contrainte
 - __2I = pour les INDICES et SCORES composites (z-scores, indices nutritionnels, DEA) — peut être négatif
-- __G = pour toute VARIABLE GÉNÉRÉE AUTOMATIQUEMENT par Kobo (position GPS, heure de début/fin, date du jour, appareil, compte enquêteur) — JAMAIS pour une valeur que l'enquêteur saisit
-- __G!DMS = pour les COORDONNÉES GPS — JAMAIS __Z ni __X
-- __1Q = pour les DONNÉES TRIMESTRIELLES — préférer __1Q à __1M/4 ou __1 avec note
+- __G = pour toute VARIABLE GÉNÉRÉE AUTOMATIQUEMENT par Kobo qui N'EST PAS un identifiant/code (position GPS, heure de début/fin, date du jour, appareil, compte enquêteur) — JAMAIS pour une valeur que l'enquêteur saisit, ni pour un identifiant/code même généré (→ __E)
+- __G!DMS = pour les COORDONNÉES GPS — JAMAIS __Z, __X ni __E
+- __E = pour tout IDENTIFIANT/CODE (superviseur, enquêteur, établissement, ménage, participant, DHIS2…), généré ou saisi — JAMAIS __G ni __Z
+- __1Q = pour les DONNÉES TRIMESTRIELLES — préférer __1Q à __1M/4 ou __1N avec note
 - "Oui / Non / Ne sait pas" → TOUJOURS __C!trilean, JAMAIS __B!boolean ni __X
 - IGNORER les préfixes "Selon vous", "Si oui", "D'après vous" — ils ne changent PAS le type. Analyser le MOT-CLÉ principal: quel/quels/combien/comment/pourquoi/où
-- Si la question attend un NOMBRE en réponse → __1 (entier) ou __2 (réel), JAMAIS __B!boolean
+- Si la question attend un NOMBRE en réponse → __1N (entier) ou __2R (réel), JAMAIS __B!boolean
 - Si la question attend un CHOIX parmi une liste → __X, JAMAIS __B!boolean
 - Si la question attend du TEXTE LIBRE → __Z!1*Expression
 - RADICAL ABSTRAIT: le radical doit décrire le CONCEPT SÉMANTIQUE de la question, PAS reprendre les mots de la phrase. "Pourquoi n'avez-vous pas reçu" → Raison_Non_Reception (concept), JAMAIS "Pourquoi_Avez_Recu" (copie de la phrase). "Où avez-vous reçu" → Lieu_Reception (concept), JAMAIS "Avez_Recu_Vos" (copie de la phrase).
@@ -244,21 +247,21 @@ EXEMPLES DU MODÈLE DE RÉFÉRENCE:
 - "Avez-vous bénéficié d'un accompagnement pour arrêter de fumer ?" → Fumer_Arret_Accompagnement_Recu__B!boolean
 - "Êtes-vous motivée pour arrêter de fumer ou de vapoter pendant la grossesse ?" → Grossesse_Fumer_Arret_Motivation__X!1*1Motivation_            Motivation_=[Très_motivée,Moyennement_motivée,Peu_motivée,Pas_motivée]
 - "Êtes-vous motivée pour arrêter de fumer ou de vapoter pendant l'allaitement ?" → Allaitement_Fumer_Arret_Motivation__X!1*1Motivation_            Motivation_=[Très_motivée,Moyennement_motivée,Peu_motivée,Pas_motivée]
-- "Combien de consultations prénatales avez-vous effectuées ?" → Nombre_Consultations_Prenatales__1
-- "Combien de consultations postnatales avez-vous effectuées ?" → Nombre_Consultations_Postnatales__1
+- "Combien de consultations prénatales avez-vous effectuées ?" → Nombre_Consultations_Prenatales__1N
+- "Combien de consultations postnatales avez-vous effectuées ?" → Nombre_Consultations_Postnatales__1N
 - "Avez-vous déjà eu des complications liées au tabac ?" → Complication_Tabac__B!boolean
 - "Votre entourage vous encourage-t-il à arrêter ?" → Fumer_Arret_Encouragement_Entourage__B!boolean
 - "Avez-vous participé à des ateliers de sensibilisation sur les méfaits du tabagisme ?" → Fumer_Mefait_Participation_Sensibilisation__B!boolean
 - "Avez-vous vu des campagnes (télé, radios, réseaux sociaux, affiches...) anti-tabac (interdiction de fumer dans les espaces publics...) ?" → Campagne_Antitabac_Media__B!boolean
 
 EXEMPLES ÉPIDÉMIOLOGIQUES (Notification de cas):
-- "Combien de cas de Rougeole avez-vous notifiés depuis le début d'année ?" → Nombre_Cas_Rougeole__1!0<N<9999
+- "Combien de cas de Rougeole avez-vous notifiés depuis le début d'année ?" → Nombre_Cas_Rougeole__1N!0<N<9999
   ⚠️ ERREUR COURANTE: __B!boolean — "combien de cas" = entier, JAMAIS un booléen
-- "Combien de cas de Fièvre hémorragique avez-vous notifiés depuis le début d'année ?" → Nombre_Cas_Fievre_Hemorragique__1!0<N<9999
-- "Combien de cas de Paludisme avez-vous notifiés ce mois ?" → Nombre_Cas_Paludisme__1!0<N<99999
-- "Combien de décès liés au Choléra avez-vous enregistrés ?" → Nombre_Deces_Cholera__1!0<N<9999
-- "Combien d'échantillons ont été prélevés ?" → Nombre_Echantillons__1!0<N<9999
-- "Combien de cas de PFA avez-vous notifiés depuis le début d'année ?" → Nombre_Cas_PFA__1!0<N<9999
+- "Combien de cas de Fièvre hémorragique avez-vous notifiés depuis le début d'année ?" → Nombre_Cas_Fievre_Hemorragique__1N!0<N<9999
+- "Combien de cas de Paludisme avez-vous notifiés ce mois ?" → Nombre_Cas_Paludisme__1N!0<N<99999
+- "Combien de décès liés au Choléra avez-vous enregistrés ?" → Nombre_Deces_Cholera__1N!0<N<9999
+- "Combien d'échantillons ont été prélevés ?" → Nombre_Echantillons__1N!0<N<9999
+- "Combien de cas de PFA avez-vous notifiés depuis le début d'année ?" → Nombre_Cas_PFA__1N!0<N<9999
 - "Quelle a été la couverture vaccinale obtenue lors des campagnes sur 12 mois pour la Rougeole ?" → Couverture_Vaccinale_Rougeole__2P!0<R<200
   ⚠️ ERREUR COURANTE: __X!1*1Liste_ — "couverture vaccinale" = taux/pourcentage (valeur numérique réelle) → __2P, PAS un choix dans une liste. La borne supérieure 200 car la couverture administrative peut dépasser 100%.
   ⚠️ ERREUR COURANTE: radical "Quelle_Couverture_Vaccinale" — supprimer les déterminants ("Quelle"). Inclure la maladie dans le radical si la question est spécifique.
@@ -291,14 +294,14 @@ EXEMPLES DÉMOGRAPHIQUES (Fiche Identité Patient):
 - "Numéro de téléphone du patient ?"               → Patient__Telephone__Z!1*Tel                           Numéro de téléphone (ex: 0XXXXXXXXX)
 - "Numéro de téléphone de l'enquêteur ?"           → Enqueteur_Telephone__Z!1*Tel                          Numéro de téléphone (ex: 0XXXXXXXXX)
   ⚠️ ERREUR COURANTE: __Z!1*Expression — "numéro de téléphone" = texte avec validation regex → TOUJOURS __Z!1*Tel, JAMAIS __Z!1*Expression générique
-  ⚠️ ERREUR COURANTE: __1 — un numéro de téléphone peut commencer par 0 ou +, c'est un TEXTE, PAS un entier
+  ⚠️ ERREUR COURANTE: __1N — un numéro de téléphone peut commencer par 0 ou +, c'est un TEXTE, PAS un entier
 - "Zone d'habitation"                               → Zone_Habitation__X!1*1Zone_Residence_            Zone_Residence_=[Urbain,Rural,Périurbain]
   ⚠️ ERREUR COURANTE: __Z!1*Expression — "zone" = TOUJOURS select (Urbain/Rural/Périurbain), JAMAIS texte libre
 - "Secteur d'activité"                              → Secteur_Activite__X!1*1Secteur_Activite_            Secteur_Activite_=[Public,Privé,Informel,Autre]
   ⚠️ ERREUR COURANTE: __Z!1*Expression — "secteur d'activité" = TOUJOURS select, JAMAIS texte libre
-- "Numéro de participant"                            → Numero_Participant__1!0<N<99999
+- "Numéro de participant"                            → Numero_Participant__1N!0<N<99999
   ⚠️ ERREUR COURANTE: __Z!1*Expression — "numéro" = entier, JAMAIS texte
-- "Nombre de personnes au foyer ?"                  → Menage__Taille__1!0<N<30
+- "Nombre de personnes au foyer ?"                  → Menage__Taille__1N!0<N<30
 
 EXEMPLES CLINIQUES (Paramètres Vitaux):
 - "Poids en kilogrammes ?"                          → Poids__2K!0<R<300
@@ -306,11 +309,11 @@ EXEMPLES CLINIQUES (Paramètres Vitaux):
 - "Température corporelle en °C ?"                  → Temperature_Corporelle__2T!35<R<42
 - "La température est-elle relevée deux fois chaque jour ?" → Temperature_Releve_Biquotidien__B!boolean
   ⚠️ ERREUR COURANTE: __2T!35<R<42 — "est-elle relevée deux fois" = question fermée Oui/Non → __B!boolean, PAS une valeur de température. __2T est pour CAPTURER une mesure, pas pour demander si un relevé est fait.
-- "Pression artérielle systolique ?"                → Pression_Arterielle__Systolique__2!50<R<250
-- "Pression artérielle diastolique ?"               → Pression_Arterielle__Diastolique__2!30<R<150
-- "Fréquence cardiaque (bpm) ?"                     → Frequence_Cardiaque__1!30<N<250
-- "Saturation en oxygène (%) ?"                     → O2_Saturation__2!60<R<100
-- "Glucose sanguin (g/L) ?"                         → Glycemie__2!0<R<30
+- "Pression artérielle systolique ?"                → Pression_Arterielle__Systolique__2R!50<R<250
+- "Pression artérielle diastolique ?"               → Pression_Arterielle__Diastolique__2R!30<R<150
+- "Fréquence cardiaque (bpm) ?"                     → Frequence_Cardiaque__1N!30<N<250
+- "Saturation en oxygène (%) ?"                     → O2_Saturation__2R!60<R<100
+- "Glucose sanguin (g/L) ?"                         → Glycemie__2R!0<R<30
 - "Êtes-vous diabétique ?"                          → Diabete__B!boolean
 - "Avez-vous une hypertension connue ?"             → Hypertension__B!boolean
 
@@ -331,19 +334,19 @@ EXEMPLES CORRECTIFS (erreurs fréquentes à éviter):
   ⚠️ MÊME liste Raison_Non_Utilisation_ partagée entre individu et ménage — NE PAS recréer une liste différente
 - "Zone d'habitation ?"                              → Zone_Habitation__X!1*1Zone_Residence_            Zone_Residence_=[Urbain,Rural,Périurbain]
   ⚠️ ERREUR COURANTE: __Z!1*Expression — "zone" est TOUJOURS structurable (Urbain/Rural/Périurbain)
-- "Numéro de participant"                            → Numero_Participant__1!0<N<99999
+- "Numéro de participant"                            → Numero_Participant__1N!0<N<99999
   ⚠️ ERREUR COURANTE: __Z!1*Expression — "numéro" = entier, pas texte
-- "Combien de grossesses avez-vous eu précédemment ?" → Nombre_Grossesses__1!0<N<20
+- "Combien de grossesses avez-vous eu précédemment ?" → Nombre_Grossesses__1N!0<N<20
   ⚠️ ERREUR COURANTE: __B!boolean — "combien de" = entier
 - "Quels sont les antécédents obstétricaux ?"        → Antecedents_Obstetricaux__X!1*Antecedent_Obstetrical_            Antecedent_Obstetrical_=[Accouchement_Normal|Cesarienne|Fausse_Couche|Mort_Ne|Premature|Grossesse_Extra_Uterine|0]
   ⚠️ ERREUR COURANTE: __B!boolean — "quels antécédents" = sélection, pas Oui/Non
-- "Combien d'enfants vivants avez-vous ?"           → Nombre_Enfants_Vivants__1!0<N<20
+- "Combien d'enfants vivants avez-vous ?"           → Nombre_Enfants_Vivants__1N!0<N<20
   ⚠️ ERREUR COURANTE: __B!boolean — "combien d'" = entier
 - "Si arrêté, à quel moment ?"                       → Arret_Moment__X!1*1Moment_Arret_            Moment_Arret_=[Avant_Grossesse,Premier_Trimestre,Deuxieme_Trimestre,Troisieme_Trimestre,Apres_Accouchement]
   ⚠️ ERREUR COURANTE: __B!boolean — "à quel moment" = sélection temporelle
 - "Quel est l'issue de la grossesse ?"              → Issue_Grossesse__X!1*1Issue_Grossesse_            Issue_Grossesse_=[Accouchement_Normal,Cesarienne,Fausse_Couche,Mort_Ne,Avortement,Premature,Autre]
   ⚠️ ERREUR COURANTE: __B!boolean — "quelle issue" = sélection
-- "Combien de fois avez-vous été hospitalisée ?"    → Nombre_Hospitalisations__1!0<N<50
+- "Combien de fois avez-vous été hospitalisée ?"    → Nombre_Hospitalisations__1N!0<N<50
   ⚠️ ERREUR COURANTE: __B!boolean — "combien de fois" = entier
 - "Si oui, quel(s) produit(s) du tabac consommiez-vous ?" → Produit_Tabac__X!1*Produit_Tabac_            Produit_Tabac_=[Cigarette|Cigare|Pipe|Cigarette_Electronique|Chicha|Tabac_A_Macher|Tabac_A_Priser|Snus|Autre]
   ⚠️ ERREUR COURANTE: __B!boolean — "quel(s) produit(s)" = sélection multiple
@@ -418,7 +421,7 @@ IMPORTANT: Le champ "pf_skip" est une chaîne vide "" si aucun branchement n'est
 
   // Repérage historique par sous-chaîne, gardé uniquement pour les codes mal
   // formés (affixe non séparé par "__") : il se trompe dès qu'un déterminant
-  // commence par une lettre d'affixe (2025__AS__Population__1 lu comme date).
+  // commence par une lettre d'affixe (2025__AS__Population__1N lu comme date).
   function legacyKind(pfQuestion) {
     if (pfQuestion.includes('__B')) return 'boolean';
     if (pfQuestion.includes('__G__X')) return 'geopoint';
@@ -427,7 +430,7 @@ IMPORTANT: Le champ "pf_skip" est une chaîne vide "" si aucun branchement n'est
     if (pfQuestion.includes('__Z')) return 'text';
     if (pfQuestion.includes('__A')) return 'date';
     if (pfQuestion.includes('__P')) return 'image';
-    if (/__1\b/.test(pfQuestion)) return 'integer';
+    if (/__1N?\b/.test(pfQuestion)) return 'integer'; // __1N (actuel) et __1 nu (compat. lecture d'anciens codes)
     return 'text';
   }
 
@@ -834,10 +837,6 @@ IMPORTANT: Le champ "pf_skip" est une chaîne vide "" si aucun branchement n'est
     const { kind, affix } = classifyCode(q);
     const warn = (anomalie, action) => out.push({ n, variable: codePart, anomalie, action });
 
-    if (affix === 'E') {
-      warn("Affixe __E supprimé de la grammaire",
-        "Variable produite par Kobo → __G!<variable> ; identifiant saisi par l'enquêteur → __Z!1*Expression");
-    }
     if (kind === 'generated') {
       warn('Variable générée __G sans précision : Kobo ne peut pas savoir laquelle produire',
         'Préciser la contrainte : !DMS ou !DD (GPS), !start, !end, !today, !deviceid, !username, !phonenumber, !audit');
@@ -894,7 +893,7 @@ IMPORTANT: Le champ "pf_skip" est une chaîne vide "" si aucun branchement n'est
       const label = normalizeLabel(item.libelle);
       if (/\bnumero\b.*\b(telephone|portable|mobile|whatsapp|cellulaire)\b|\b(telephone|whatsapp) (du|de|des)\b/.test(label)) {
         warn('Numéro de téléphone non codé __Z!1*Tel',
-          'Coder __Z!1*Tel (texte validé par regex) — jamais __1 ni __Z!1*Expression');
+          'Coder __Z!1*Tel (texte validé par regex) — jamais __1N ni __Z!1*Expression');
       }
     }
     return out;

@@ -24,7 +24,12 @@ async function main() {
   }
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(file);
-  const sheet = wb.worksheets.find(ws => /^DPF-?2$/i.test(ws.name.trim()));
+  // Le nom de la feuille dérive entre versions (DPF-2, DPF-2_Corrige…) : on
+  // accepte tout nom qui COMMENCE par DPF-2/DPF2, et à défaut (fichier à
+  // feuille unique, ex. "Dictionnaire PHAKTS mis a jour.xlsx") la seule
+  // feuille présente.
+  const sheet = wb.worksheets.find(ws => /^DPF-?2/i.test(ws.name.trim()))
+    || (wb.worksheets.length === 1 ? wb.worksheets[0] : null);
   if (!sheet) throw new Error('feuille « DPF-2 » introuvable dans ' + file);
   const rows = [];
   sheet.eachRow({ includeEmpty: false }, row => rows.push(row.values.map(CORE.excelCellText)));
