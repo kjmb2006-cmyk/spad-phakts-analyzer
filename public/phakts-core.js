@@ -115,7 +115,8 @@ RÈGLES DE MODALITÉS (CRITIQUE — à respecter STRICTEMENT):
 
 EXTENSIONS PHAKTS v2025.10.22 (Règles 15–20):
 - Règle 15 — Préfixe année: <AAAA>__<expression>  →  2025__AS__Population__1N!0<N<1000000
-- Règle 16 — Référentiels admin.: Admin_<Radical>_  →  Admin_District_Sanitaire_, Admin_Region_Sanitaire_
+- Règle 16 — Référentiels admin.: Admin_<Radical>_  →  Admin_District_Sanitaire_, Admin_Region_Sanitaire_, Admin_Etablissement_Sanitaire_
+  « Nom de l'établissement sanitaire » → Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_
   ⚠ Uniquement pour CHOISIR l'unité (région, district, établissement, enquêteur…). Une valeur saisie à son sujet n'est pas une liste Admin_ : « Code DHIS2 de l'établissement » → __E, « Téléphone de l'enquêteur » → __Z!1*Tel, « Nombre d'établissements » → __1N.
   ⚠ Ces listes pointent vers un référentiel externe (Dictionnaire Genesis) via pulldata/select_one_external en XLSForm, jamais en dur.
 - Règle 17 — Skip Logic: <lexia> = <valeur> -> @<lexia>  →  PCIME_Offert__B = Oui -> @PCIME_Activites__B

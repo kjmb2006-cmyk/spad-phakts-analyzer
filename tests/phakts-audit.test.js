@@ -325,7 +325,7 @@ test('liste « jumelle » : mêmes valeurs qu\'une liste du DPF sous un autre no
 });
 
 test('Règle 16 d\'après le libellé : seulement quand le libellé désigne l\'unité', () => {
-  const detectAdmin = libelle => (/etablissement/i.test(libelle) ? { pf_question: 'Etablissement_Sante__X!1*1Admin_Etablissement_Sante_', pf_modalites: '' } : null);
+  const detectAdmin = libelle => (/etablissement/i.test(libelle) ? { pf_question: 'Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_', pf_modalites: '' } : null);
   const r = audit([
     q('Nom_Etablissement__Z!1*Expression', 'Expression', '', 'Etablissement de santé :'),
     q('Responsable_Etablissement__Z!1*Expression', 'Expression', '', 'Responsable de l\'Etablissement de Santé'),
@@ -909,4 +909,28 @@ test('un saut malformé proposé par le codifieur est rattrapé par le contrôle
   const accepted = new Set(first.findings.filter(f => f.rule === 'code.vide').map(f => f.id));
   const r = audit(items, { derive, accepted });
   assert.ok(rule(r, 'skip.source_inconnue', 0));
+});
+
+test('référentiel des établissements renommé : ancien nom corrigé d\'office (décision du 04/12/2026)', () => {
+  const r = audit(q('Etablissement_Sante__X!1*1Admin_Etablissement_Sante_', '', '', 'Établissement de santé'));
+  const f = rule(r, 'liste.admin_renommee');
+  assert.ok(f, ids(r).join(','));
+  assert.equal(f.source, AUDIT.SRC.REFERENTIEL_ETABLISSEMENTS);
+  assert.equal(r.items[0].corrected.pf_question, 'Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_');
+  // un autre code qui pointe vers l'ancienne liste garde son radical
+  const r2 = audit(q('Lieu_Accouchement__X!1*1Admin_Etablissement_Sante_', '', '', 'Lieu de l\'accouchement'));
+  assert.equal(r2.items[0].corrected.pf_question, 'Lieu_Accouchement__X!1*1Admin_Etablissement_Sanitaire_');
+  // le nouveau nom ne déclenche rien
+  const r3 = audit(q('Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_', '', '', 'Établissement sanitaire'));
+  assert.equal(ids(r3).includes('liste.admin_renommee'), false);
+  assert.equal(AUDIT.renameAdminList('Admin_Etablissement_Sante_'), 'Admin_Etablissement_Sanitaire_');
+  assert.equal(AUDIT.renameAdminList('Admin_District_Sanitaire_'), 'Admin_District_Sanitaire_');
+});
+
+test('« Nom de l\'établissement sanitaire » → référentiel Admin_ (pas un texte libre)', () => {
+  const detectAdmin = () => ({ pf_question: 'Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_', pf_modalites: '' });
+  const r = audit(q('Nom_Etablissement__Z!1*Expression', 'Expression', '', 'Nom de l\'établissement sanitaire'), { detectAdmin });
+  const f = rule(r, 'liste.admin_libelle');
+  assert.ok(f, ids(r).join(','));
+  assert.equal(f.after, 'Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_');
 });

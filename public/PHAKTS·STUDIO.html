@@ -1489,7 +1489,7 @@
             <option value="" data-i18n="grammar_all_categories">Toutes catégories</option>
             <option value="Admin_Region_Sanitaire_" data-i18n="grammar_regions">Régions</option>
             <option value="Admin_District_Sanitaire_" data-i18n="grammar_districts">Districts</option>
-            <option value="Admin_Etablissement_Sante_" data-i18n="grammar_etablissements">Établissements</option>
+            <option value="Admin_Etablissement_Sanitaire_" data-i18n="grammar_etablissements">Établissements</option>
             <option value="Admin_Superviseur_" data-i18n="grammar_superviseurs">Superviseurs</option>
             <option value="Admin_Enqueteur_" data-i18n="grammar_enqueteurs">Enquêteurs</option>
             <option value="Admin_Commune_Abidjan_" data-i18n="grammar_communes_abidjan">Communes (Abidjan)</option>
@@ -3839,7 +3839,7 @@ function cleanResults(items) {
 function adminRefDisplayHint(pfQuestion) {
   const m = String(pfQuestion || '').match(/(Admin_[A-Za-z0-9_]+_)$/);
   if (!m) return null;
-  const listName = m[1];
+  const listName = _renameAdminList(m[1]);
   const rows = (typeof adminRef !== 'undefined' && Array.isArray(adminRef))
     ? adminRef.filter(r => r.list_name === listName)
     : [];
@@ -4524,7 +4524,7 @@ async function importDpfCatalogue(file) {
 const ADMIN_REF_CATEGORIES = {
   'Admin_Region_Sanitaire_': 'Région',
   'Admin_District_Sanitaire_': 'District',
-  'Admin_Etablissement_Sante_': 'Établissement',
+  'Admin_Etablissement_Sanitaire_': 'Établissement',
   'Admin_Superviseur_': 'Superviseur',
   'Admin_Enqueteur_': 'Enquêteur',
   'Admin_Commune_Abidjan_': 'Commune (Abidjan)',
@@ -4533,10 +4533,15 @@ const ADMIN_REF_CATEGORIES = {
 let adminRef = [];
 let adminRefEditingIdx = -1;
 
+// Ancien nom de liste accepté en lecture (cache navigateur, Admin_SPAD.xlsx,
+// référentiel serveur), toujours réécrit sous le nom actuel.
+const _renameAdminList = n => (window.PHAKTS_AUDIT && PHAKTS_AUDIT.renameAdminList ? PHAKTS_AUDIT.renameAdminList(n) : n);
+const normalizeAdminRefRows = rows => (Array.isArray(rows) ? rows.map(r => (r && r.list_name ? { ...r, list_name: _renameAdminList(r.list_name) } : r)) : []);
+
 function initAdminRef() {
   try {
     const saved = localStorage.getItem('phakts_admin_referentiel');
-    adminRef = saved ? JSON.parse(saved) : [];
+    adminRef = normalizeAdminRefRows(saved ? JSON.parse(saved) : []);
   } catch (_) { adminRef = []; }
   renderAdminReferentiel();
 }
@@ -4584,7 +4589,7 @@ async function syncAdminRefFromServer() {
     if (!resp.ok) return;
     const data = await resp.json();
     if (data.rows && data.rows.length) {
-      adminRef = data.rows;
+      adminRef = normalizeAdminRefRows(data.rows);
       try { localStorage.setItem('phakts_admin_referentiel', JSON.stringify(adminRef)); } catch (_) {}
       renderAdminReferentiel();
       console.log('[syncAdminRefFromServer] ' + adminRef.length + ' lignes chargées depuis le serveur');
@@ -4747,7 +4752,7 @@ async function parseAdminRefXLSX(file) {
     const name = get(cols.name);
     if (!name) return;
     rows.push({
-      list_name: get(cols.list_name), name, label: get(cols.label),
+      list_name: _renameAdminList(get(cols.list_name)), name, label: get(cols.label),
       code_id: get(cols.code_id), region_code: get(cols.region_code),
       district_code: get(cols.district_code), enqueteur_code: get(cols.enqueteur_code),
     });
@@ -4778,7 +4783,7 @@ async function parseAdminRefCSV(file) {
     const name = (cols.name !== -1 ? row[cols.name] : '') || '';
     if (!name.trim()) continue;
     rows.push({
-      list_name: cols.list_name !== -1 ? (row[cols.list_name] || '').trim() : '',
+      list_name: _renameAdminList(cols.list_name !== -1 ? (row[cols.list_name] || '').trim() : ''),
       name: name.trim(),
       label: cols.label !== -1 ? (row[cols.label] || '').trim() : '',
       code_id: cols.code_id !== -1 ? (row[cols.code_id] || '').trim() : '',
@@ -6025,7 +6030,7 @@ function detectAdminReferenceField(libelle, normalized) {
     return { pf_question: 'Region_Sanitaire__X!1*1Admin_Region_Sanitaire_', pf_modalites: '' };
   }
   if (/\betablissement/.test(normalized)) {
-    return { pf_question: 'Etablissement_Sante__X!1*1Admin_Etablissement_Sante_', pf_modalites: '' };
+    return { pf_question: 'Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_', pf_modalites: '' };
   }
   if (/\benqueteur/.test(normalized)) {
     return { pf_question: 'Enqueteur__X!1*1Admin_Enqueteur_', pf_modalites: '' };
@@ -6871,6 +6876,9 @@ function adminListNameOf(meta) {
   for (const listName of Object.keys(ADMIN_REF_CATEGORIES)) {
     if (cp.includes(listName) || mod.includes(listName)) return listName;
   }
+  for (const [oldName, listName] of Object.entries((window.PHAKTS_AUDIT && PHAKTS_AUDIT.ADMIN_LIST_RENAMES) || {})) {
+    if (cp.includes(oldName) || mod.includes(oldName)) return listName;
+  }
   return null;
 }
 
@@ -6880,7 +6888,7 @@ function adminListNameOf(meta) {
 // le champ parent existe plus tôt dans le questionnaire (findPreviousField).
 const ADMIN_CASCADE = {
   'Admin_District_Sanitaire_':  { parentList: 'Admin_Region_Sanitaire_',   filterCol: 'region_code' },
-  'Admin_Etablissement_Sante_': { parentList: 'Admin_District_Sanitaire_', filterCol: 'district_code' },
+  'Admin_Etablissement_Sanitaire_': { parentList: 'Admin_District_Sanitaire_', filterCol: 'district_code' },
   'Admin_Enqueteur_':           { parentList: 'Admin_District_Sanitaire_', filterCol: 'district_code' },
   'Admin_Superviseur_':         { parentList: 'Admin_District_Sanitaire_', filterCol: 'district_code' },
 };
@@ -7561,7 +7569,7 @@ function phaktsQualityWarnings(items) {
     // réel : Référentiel non importé dans ce navigateur/session.
     const adminMatch = code.match(/(Admin_[A-Za-z0-9_]+_)$/);
     if (adminMatch) {
-      const listName = adminMatch[1];
+      const listName = _renameAdminList(adminMatch[1]);
       const hasRows = typeof adminRef !== 'undefined' && Array.isArray(adminRef)
         && adminRef.some(r => r.list_name === listName);
       if (!hasRows) {

@@ -229,7 +229,9 @@ def _load_org_unit(path):
         elif list_name == 'Admin_District_Sanitaire_':
             districts[name] = {'code': name, 'nom': label, 'district_id': code_id, 'region_code': region_c}
 
-        elif list_name == 'Admin_Etablissement_Sante_':
+        # Admin_Etablissement_Sante_ : ancien nom (décision SPAD du 04/12/2026),
+        # toujours présent dans les formulaires Kobo déjà déployés.
+        elif list_name in ('Admin_Etablissement_Sanitaire_', 'Admin_Etablissement_Sante_'):
             etype, f6_target = _etab_type_and_f6_target(label)
             etablissements[name] = {
                 'code': name,

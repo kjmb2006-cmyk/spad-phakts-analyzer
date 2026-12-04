@@ -56,6 +56,7 @@
     // réservé aux métadonnées Kobo qui ne sont PAS des identifiants/codes (GPS,
     // début/fin, date du jour, appareil, compte enquêteur).
     MAJ_DICTIONNAIRE: 'Décision SPAD du 03/12/2026 (Dictionnaire PHAKTS mis à jour)',
+    REFERENTIEL_ETABLISSEMENTS: 'Décision SPAD du 04/12/2026 (référentiel Admin_Etablissement_Sanitaire_)',
   };
 
   // Traduction d'affichage des messages/actions du moteur — no-op (renvoie le
@@ -159,6 +160,20 @@
     return { code: i >= 0 ? s.slice(0, i) : s, constraint: i >= 0 ? s.slice(i + 1) : '' };
   }
   const joinQ = (code, constraint) => (constraint ? code + '!' + constraint : code);
+
+  // Décision SPAD du 04/12/2026 : le référentiel des établissements devient
+  // Admin_Etablissement_Sanitaire_ et sa variable Etablissement_Sanitaire__X.
+  // L'ancien nom reste accepté en lecture (formulaires Kobo déjà déployés,
+  // fichiers Admin_SPAD.xlsx existants) mais n'est plus jamais écrit.
+  const ADMIN_LIST_RENAMES = { Admin_Etablissement_Sante_: 'Admin_Etablissement_Sanitaire_' };
+  const DPF_CODE_RENAMES = { Etablissement_Sante__X: 'Etablissement_Sanitaire__X' };
+  const renameAdminList = id => ADMIN_LIST_RENAMES[id] || id;
+  function applyDecisionRenames(q) {
+    const p = splitQ(q);
+    let c = p.constraint;
+    for (const [from, to] of Object.entries(ADMIN_LIST_RENAMES)) c = c.split(from).join(to);
+    return joinQ(DPF_CODE_RENAMES[p.code] || p.code, c);
+  }
   // Nom déjà codifié, même abîmé : affixe valide, affixe en minuscules, ou affixe séparé par un seul « _ ».
   function looksCoded(code) {
     const a = code.split('__').length >= 2 ? code.split('__').pop() : '';
@@ -289,7 +304,7 @@
     const seen = new Map();
     for (let r = hdr + 1; r < rows.length; r++) {
       const row = rows[r] || [];
-      const code = cell(row[cCode]);
+      const code = applyDecisionRenames(cell(row[cCode]));
       if (!code) continue;
       const serie = cSer >= 0 ? cell(row[cSer]) : '';
       const factum = cFac >= 0 ? cell(row[cFac]) : '';
@@ -532,6 +547,19 @@
               'Graphie fautive recopiée du DPF : ' + hits.map(t => '« ' + t + ' »').join(', ')),
             action: _t('audit_action_code_coquille_dpf', null, 'Corriger l\'orthographe (le DPF contient cette faute et sera corrigé lui aussi)'), source: SRC.DPF_VARIABLES, auto: true,
             fix: q => { const p = splitQ(q); return joinQ(p.code.split('_').map(t => DPF_LEXIE_TYPOS[plain(t).replace(/ /g, '')] || t).join('_'), p.constraint); },
+          });
+        }
+      }
+
+      // référentiel des établissements renommé (ancien nom de liste ou de variable)
+      {
+        const renamed = applyDecisionRenames(w.pf_question);
+        if (renamed !== w.pf_question) {
+          emit({
+            rule: 'liste.admin_renommee', category: CAT.LISTE, severity: SEV.MAJEURE, source: SRC.REFERENTIEL_ETABLISSEMENTS,
+            message: _t('audit_msg_liste_admin_renommee', null, 'Ancien nom du référentiel des établissements (Admin_Etablissement_Sante_ / Etablissement_Sante__X)'),
+            action: _t('audit_action_liste_admin_renommee', null, 'Écrire Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_'),
+            auto: true, fix: q => applyDecisionRenames(q),
           });
         }
       }
@@ -1152,7 +1180,7 @@
       const k = id.toLowerCase().replace(/_+$/, '');
       if (k === 'region' || k === 'region_sanitaire') return 'Admin_Region_Sanitaire_';
       if (k === 'district' || k === 'district_sanitaire') return 'Admin_District_Sanitaire_';
-      if (k === 'etablissement' || k === 'etablissement_sante') return 'Admin_Etablissement_Sante_';
+      if (k === 'etablissement' || k === 'etablissement_sante' || k === 'etablissement_sanitaire') return 'Admin_Etablissement_Sanitaire_';
       return '';
     }
 
@@ -1343,7 +1371,9 @@
       // Seul un libellé qui DÉSIGNE l'unité (« Région sanitaire », « Etablissement de santé ») est retenu :
       // « Responsable de l'établissement » ou « Nom de l'établissement » sont des textes libres (grammaire).
       if (ctx.detectAdmin && (kind === 'text' || kind === 'select') && !/Admin_/i.test(w.pf_question)
-          && /^(region|district|etablissement|commune|enqueteur|superviseur)\b/.test(n.trim())
+          && (/^(region|district|etablissement|commune|enqueteur|superviseur)\b/.test(n.trim())
+            // « Nom de l'établissement sanitaire » : choisi dans le référentiel (décision du 04/12/2026)
+            || /^nom (de l |du |de )?etablissement (sanitaire|de sante)\b/.test(n.trim()))
           && !findings.some(f => f.rule === 'liste.admin')) {
         let a = null;
         try { a = ctx.detectAdmin(libelle, n.trim()); } catch (_) { a = null; }
@@ -2029,7 +2059,7 @@
   }
 
   return {
-    AUDIT_VERSION, SEV, CAT, SRC, DPF_LEXIE_TYPOS,
+    AUDIT_VERSION, SEV, CAT, SRC, DPF_LEXIE_TYPOS, ADMIN_LIST_RENAMES, renameAdminList, applyDecisionRenames,
     auditQuestionnaire, auditItem, parseSkipRule, parseListDef, canonValue, canonListId, codeKey,
     parseDpfRegistryRows, buildRegistry, unitHint, dpfValues, affixStatus, strip, plain,
     isSectionTitle, questionnaireToItems, datasetToItems, datasetHeaderRenames, inferColumn, normalizeDpfCode, detectCodifiedColumns, detectSheetKind, xlsformToItems, renameRefs, xlsformRenames, correctedItems, journalRows,

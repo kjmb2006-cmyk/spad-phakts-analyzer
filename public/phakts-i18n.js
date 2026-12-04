@@ -537,6 +537,8 @@
       audit_action_code_typo_libelle: 'Fix the spelling of the word in the stem',
       audit_msg_affixe_gps_ancien: 'Old GPS notation (__G__X)',
       audit_action_affixe_gps_ancien: 'Write …__G!DMS or …__G!DD (Rule 19)',
+      audit_msg_liste_admin_renommee: 'Former name of the health-facility reference list (Admin_Etablissement_Sante_ / Etablissement_Sante__X)',
+      audit_action_liste_admin_renommee: 'Write Etablissement_Sanitaire__X!1*1Admin_Etablissement_Sanitaire_',
       audit_msg_affixe_unite_manquante: 'Missing unit: a bare __%{digit} is no longer valid (updated PHAKTS Dictionary)',
       audit_action_affixe_unite_manquante_hint: 'Write __%{target} (unit from the label)',
       audit_action_affixe_unite_manquante_defaut: 'Write __%{def} (no specific unit)',

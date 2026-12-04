@@ -95,9 +95,16 @@ function learnedEntry(r, defaults = {}) {
 // savoir — sur un autre).
 const ADMIN_REF_FILE = path.join(DATA_DIR, "admin_referentiel.json");
 
+// Ancien nom de liste (décision SPAD du 04/12/2026) : accepté, réécrit sous le nom actuel.
+const ADMIN_LIST_RENAMES = { Admin_Etablissement_Sante_: "Admin_Etablissement_Sanitaire_" };
+const renameAdminList = (n) => ADMIN_LIST_RENAMES[n] || n;
+
 function loadAdminRef() {
   try {
-    if (fs.existsSync(ADMIN_REF_FILE)) return JSON.parse(fs.readFileSync(ADMIN_REF_FILE, "utf8"));
+    if (fs.existsSync(ADMIN_REF_FILE)) {
+      return JSON.parse(fs.readFileSync(ADMIN_REF_FILE, "utf8"))
+        .map((r) => (r && r.list_name ? { ...r, list_name: renameAdminList(r.list_name) } : r));
+    }
   } catch (_) {}
   return [];
 }
@@ -1057,7 +1064,7 @@ app.post("/api/admin-referentiel", (req, res) => {
     return res.status(400).json({ error: "Le champ 'rows' doit être un tableau." });
   }
   const cleaned = rows.map(r => ({
-    list_name: String(r.list_name || '').slice(0, 100),
+    list_name: renameAdminList(String(r.list_name || '').slice(0, 100)),
     name: String(r.name || '').slice(0, 100),
     label: String(r.label || '').slice(0, 200),
     code_id: String(r.code_id || '').slice(0, 100),
