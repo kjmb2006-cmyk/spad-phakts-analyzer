@@ -209,6 +209,37 @@
   }
   :root[data-theme="light"] .lang-switcher button { color: #e0eaff; }
 
+  /* ── Sélecteur connecté / déconnecté de l'API (même motif que lang/theme
+     switcher) — force le mode local même si le serveur est joignable ── */
+  .conn-switcher {
+    display: inline-flex; gap: 0;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--border2);
+    border-radius: 20px; padding: 3px;
+    align-items: center;
+  }
+  .conn-switcher button {
+    background: transparent; border: none; color: var(--text3);
+    padding: 5px 11px; font-size: 11px; cursor: pointer;
+    border-radius: 16px; font-family: var(--mono);
+    letter-spacing: 0.04em; transition: all 0.18s;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .conn-switcher button:hover { color: var(--accent2); }
+  .conn-switcher button[data-conn-set="online"].active {
+    background: #16a34a; color: #ffffff;
+    box-shadow: 0 2px 6px rgba(22,163,74,0.35);
+  }
+  .conn-switcher button[data-conn-set="offline"].active {
+    background: #b45309; color: #ffffff;
+    box-shadow: 0 2px 6px rgba(180,83,9,0.35);
+  }
+  :root[data-theme="light"] .conn-switcher {
+    background: rgba(255,255,255,0.18);
+    border-color: rgba(255,255,255,0.35);
+  }
+  :root[data-theme="light"] .conn-switcher button { color: #e0eaff; }
+
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
   body {
@@ -895,6 +926,10 @@
     <div id="serverStatus" style="display:flex;align-items:center;gap:7px;font-family:'Space Mono',monospace;font-size:11px;padding:6px 14px;border-radius:20px;background:#0a1628;border:1px solid var(--border)">
       <span id="statusDot" style="width:8px;height:8px;border-radius:50%;background:#2d4a6a;display:inline-block;transition:background 0.3s"></span>
       <span id="statusText" style="color:var(--text3)" data-i18n="status_api_checking">Vérification API…</span>
+    </div>
+    <div class="conn-switcher" id="apiConnSwitcher" role="group" aria-label="Connecté / Déconnecté de l'API">
+      <button type="button" data-conn-set="online" class="active" onclick="setApiForcedOffline(false)" title="Connecté : utilise le serveur API s'il est joignable (codification en ligne par IA)" data-i18n-title="title_api_conn_on">🔌 <span data-i18n="btn_api_connected">Connecté</span></button>
+      <button type="button" data-conn-set="offline" onclick="setApiForcedOffline(true)" title="Déconnecté (forcé) : ignore le serveur API même s'il est joignable — codification 100% locale, gratuite" data-i18n-title="title_api_conn_off">🔌 <span data-i18n="btn_api_disconnected">Déconnecté</span></button>
     </div>
     <button class="btn-ghost" id="installBtn" onclick="installPwa()" style="display:none;padding:8px 14px;border:1px solid #22c55e55;color:#86efac;gap:6px;align-items:center">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -5389,9 +5424,48 @@ async function apiFetch(url, options = {}) {
   return res;
 }
 
+// ─── Connecté / Déconnecté de l'API (forcé manuellement, en local) ───────────
+// Indépendant de isApiAvailable (qui reflète la JOIGNABILITÉ réelle du
+// serveur) : ce drapeau permet à l'utilisateur de rester volontairement en
+// mode 100% local (gratuit, hors-ligne) même quand le serveur API répond,
+// par ex. pour ne pas consommer de crédit IA pendant des tests.
+const API_FORCED_OFFLINE_KEY = 'phakts_api_forced_offline';
+let apiForcedOffline = false;
+
+function loadApiForcedOfflinePref() {
+  try { apiForcedOffline = localStorage.getItem(API_FORCED_OFFLINE_KEY) === '1'; } catch (_) { apiForcedOffline = false; }
+  updateApiConnSwitcherUI();
+}
+
+function updateApiConnSwitcherUI() {
+  const sw = document.getElementById('apiConnSwitcher');
+  if (!sw) return;
+  sw.querySelectorAll('button').forEach((btn) => {
+    const isOfflineBtn = btn.getAttribute('data-conn-set') === 'offline';
+    btn.classList.toggle('active', isOfflineBtn === apiForcedOffline);
+  });
+}
+
+function setApiForcedOffline(forced) {
+  apiForcedOffline = !!forced;
+  try { localStorage.setItem(API_FORCED_OFFLINE_KEY, apiForcedOffline ? '1' : '0'); } catch (_) {}
+  updateApiConnSwitcherUI();
+  checkApiStatus();
+}
+
 async function checkApiStatus() {
   const dot = document.getElementById('statusDot');
   const text = document.getElementById('statusText');
+
+  if (apiForcedOffline) {
+    dot.style.background = '#f59e0b';
+    text.style.color = '#fcd34d';
+    const t0 = (window.PHAKTS_I18N && PHAKTS_I18N.t) || ((k, p, d) => d);
+    text.textContent = t0('status_api_forced_offline', null, '🔌 Déconnecté (manuel)');
+    isApiAvailable = false;
+    return;
+  }
+
   const base = getApiBase();
 
   if (!base) {
@@ -6398,6 +6472,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     const savedToken = localStorage.getItem('phakts_api_token');
     if (savedToken) document.getElementById('apiTokenInput').value = savedToken;
   } catch (_) {}
+  loadApiForcedOfflinePref();
   // Chaque étape est isolée — si l'une d'elles lève une exception, ça ne
   // doit jamais empêcher les suivantes de s'exécuter (ex. observé : une
   // erreur plus tôt dans cette chaîne bloquait initAdminRef(), le dernier

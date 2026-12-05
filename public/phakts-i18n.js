@@ -51,6 +51,11 @@
       // traduits le 2026-11-12 lors d'une vérification EN en production (header never had
       // data-i18n despite the file's own header comment claiming full coverage).
       status_api_checking: 'Checking API…',
+      status_api_forced_offline: '🔌 Disconnected (manual)',
+      btn_api_connected: 'Connected',
+      btn_api_disconnected: 'Disconnected',
+      title_api_conn_on: 'Connected: uses the API server when reachable (online AI codification)',
+      title_api_conn_off: 'Disconnected (forced): ignores the API server even when reachable — 100% local, free codification',
       btn_install: 'Install',
       lbl_server_api: 'API Server',
       ph_server_url: 'https://my-server-example.com',

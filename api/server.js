@@ -154,58 +154,58 @@ function buildAugmentedPrompt() {
   return prompt;
 }
 
-// ── Helper : map une erreur Anthropic vers une réponse HTTP avec un CODE
-// stable et un message clair en FR (utilisé par tous les endpoints qui
-// appellent Claude).
+// ── Helper : map une erreur LLM (Anthropic/Gemini/OpenCode) vers une réponse
+// HTTP avec un CODE stable et un message clair en FR (utilisé par tous les
+// endpoints qui codifient). PROVIDER_META est défini plus bas (section
+// Config), après les variables d'environnement qu'il utilise.
 function respondWithApiError(res, err, route = '') {
   const status = err.status;
   const msg = String(err.message || '');
   const lc = msg.toLowerCase();
   // err.provider : posé par createLLMMessage() sur le fournisseur qui a
   // RÉELLEMENT échoué en dernier (peut différer de LLM_PROVIDER si la
-  // bascule de secours anthropic↔gemini a été tentée) — sans ça, un échec
-  // de Gemini après bascule depuis Anthropic serait à tort rapporté comme
-  // une erreur Anthropic.
-  const isGemini = (err.provider || LLM_PROVIDER) === 'gemini';
-  const providerName = isGemini ? 'Gemini' : 'Anthropic';
+  // bascule de secours a été tentée) — sans ça, un échec de Gemini après
+  // bascule depuis Anthropic serait à tort rapporté comme une erreur
+  // Anthropic.
+  const provider = err.provider || LLM_PROVIDER;
+  const meta = PROVIDER_META[provider] || PROVIDER_META.anthropic;
+  const providerName = meta.name;
+  const isMeteredFree = provider !== 'anthropic'; // Gemini/OpenCode : modèles gratuits ou à quota, contrairement à Anthropic (crédit prépayé only)
   console.error(`[${route}] ${providerName} err ${status}: ${msg.slice(0, 200)}`);
 
-  // Quota gratuit épuisé (Gemini: 429 "quota"/"RESOURCE_EXHAUSTED") ou
+  // Quota gratuit épuisé (Gemini/OpenCode: 429 "quota"/"RESOURCE_EXHAUSTED") ou
   // crédit épuisé (Anthropic: 400 "credit balance")
   if (lc.includes('credit balance') || lc.includes('billing') || lc.includes('payment') ||
-      (isGemini && (lc.includes('quota') || lc.includes('resource_exhausted')))) {
+      (isMeteredFree && (lc.includes('quota') || lc.includes('resource_exhausted')))) {
     // Bascule de secours tentée : chaque fournisseur a échoué, on les cite tous
     // (sinon seul le dernier essayé apparaît, ex. « crédit Anthropic » alors que
     // Gemini, le principal, est lui aussi épuisé).
     if (Array.isArray(err.attempts) && err.attempts.length > 1) {
       const reason = (a) => {
         const m = a.message.toLowerCase();
-        if (a.provider === 'gemini' && (a.status === 429 || m.includes('quota') || m.includes('resource_exhausted'))) {
-          return 'quota gratuit Gemini épuisé (renouvelé chaque jour vers 8h GMT)';
+        const aMeta = PROVIDER_META[a.provider] || PROVIDER_META.anthropic;
+        if (a.provider !== 'anthropic' && (a.status === 429 || m.includes('quota') || m.includes('resource_exhausted'))) {
+          return a.provider === 'gemini'
+            ? 'quota gratuit Gemini épuisé (renouvelé chaque jour vers 8h GMT)'
+            : `quota ${aMeta.name} épuisé pour le moment`;
         }
         if (a.provider === 'anthropic' && (m.includes('credit balance') || m.includes('billing'))) {
           return 'crédit Anthropic insuffisant';
         }
-        return `${a.provider === 'gemini' ? 'Gemini' : 'Anthropic'} indisponible`;
+        return `${aMeta.name} indisponible`;
       };
       return res.status(402).json({
         error: 'Aucun fournisseur IA disponible : ' + err.attempts.map(reason).join(' ; ') + '.',
         code: "low_balance",
-        help_url: "https://console.anthropic.com/settings/billing",
-        details: "Réessayez après le renouvellement du quota Gemini, ou rechargez le crédit Anthropic pour un usage immédiat.",
+        help_url: meta.helpUrlBilling,
+        details: "Réessayez plus tard (les quotas gratuits se renouvellent périodiquement), ou rechargez/configurez un fournisseur payant pour un usage immédiat.",
       });
     }
     return res.status(402).json({
-      error: isGemini
-        ? "Quota gratuit Gemini épuisé pour le moment."
-        : "Crédit Anthropic insuffisant pour générer la codification.",
+      error: meta.quotaMsg,
       code: "low_balance",
-      help_url: isGemini
-        ? "https://ai.google.dev/gemini-api/docs/rate-limits"
-        : "https://console.anthropic.com/settings/billing",
-      details: isGemini
-        ? "Le quota gratuit de votre clé GEMINI_API_KEY est atteint. Réessayez dans quelques minutes (quota renouvelé par minute/jour), ou passez à un plan payant Gemini."
-        : "Votre clé API n'a plus assez de crédits. Rechargez votre compte Anthropic ou utilisez une autre clé API valide.",
+      help_url: meta.helpUrlBilling,
+      details: meta.quotaDetails,
     });
   }
 
@@ -216,12 +216,8 @@ function respondWithApiError(res, err, route = '') {
     return res.status(401).json({
       error: `Clé API ${providerName} invalide ou révoquée.`,
       code: "invalid_key",
-      help_url: isGemini
-        ? "https://aistudio.google.com/app/apikey"
-        : "https://console.anthropic.com/settings/keys",
-      details: isGemini
-        ? "La clé GEMINI_API_KEY de votre fichier .env est rejetée par Google. Vérifiez ou régénérez la clé sur aistudio.google.com."
-        : "La clé ANTHROPIC_API_KEY de votre fichier .env est rejetée par Anthropic. Vérifiez ou régénérez la clé.",
+      help_url: meta.helpUrlKey,
+      details: meta.keyDetails,
     });
   }
 
@@ -466,6 +462,85 @@ const API_TOKEN = process.env.API_TOKEN || ""; // Bearer token pour protéger l'
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.6-flash";
 const LLM_PROVIDER = (process.env.LLM_PROVIDER || (GEMINI_API_KEY ? "gemini" : "anthropic")).toLowerCase();
+
+// ── Fournisseur de secours additionnel n°2, générique : n'importe quelle
+// passerelle compatible OpenAI (chat/completions) — OpenRouter par défaut
+// (ses modèles gratuits ":free" s'appellent directement par clé API, sans
+// compte payant ni client imposé), mais aussi OpenCode Console, Together,
+// Groq, un modèle local (Ollama/LM Studio avec leur shim OpenAI), etc.
+// Inséré en 2e position de la bascule de secours, entre Gemini (1er) et
+// Anthropic (désormais 3e) — voir FALLBACK_PRIORITY plus bas. Nom de
+// variable gardé "OPENCODE_*" (OpenCode = 1er fournisseur essayé ici, voir
+// mémoire du 2026-12-04), mais OPENCODE_BASE_URL permet de pointer ailleurs
+// sans toucher au code — seuls callOpenCode() (format OpenAI standard) et
+// l'URL changent, pas la clé/le modèle qui restent ceux du service visé.
+//
+// OpenCode Console a été essayé en premier (2026-12-04) mais ses modèles
+// gratuits (ex. deepseek-v4.1-flash-free) renvoient "FreeUsageLimitError" en
+// appel API direct — réservés au CLI OpenCode, sauf abonnement payant
+// "OpenCode Go" — et ses modèles payants nécessitent un solde non-vide.
+// Basculé sur OpenRouter le même jour : ses modèles ":free" n'ont pas cette
+// restriction (juste un rate-limit : 20 req/min, 50/jour, 1000/jour dès 10$
+// de crédit cumulé un jour).
+const OPENCODE_API_KEY = process.env.OPENCODE_API_KEY || "";
+const OPENCODE_MODEL = process.env.OPENCODE_MODEL || "openrouter/free";
+const OPENCODE_BASE_URL = (process.env.OPENCODE_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
+// Passerelles connues : messages d'erreur précis (nom, lien tableau de bord).
+// Toute autre OPENCODE_BASE_URL (Groq, Together, Ollama local…) retombe sur
+// un message générique dans PROVIDER_META ci-dessous plutôt que d'afficher
+// un lien opencode.ai/openrouter.ai faux.
+const KNOWN_OPENCODE_GATEWAYS = {
+  "https://openrouter.ai/api/v1": { name: "OpenRouter", console: "https://openrouter.ai/keys" },
+  "https://opencode.ai/inference/openai/v1": { name: "OpenCode", console: "https://opencode.ai/console" },
+};
+const OPENCODE_GATEWAY = KNOWN_OPENCODE_GATEWAYS[OPENCODE_BASE_URL] || null;
+// Ordre de bascule de secours une fois LLM_PROVIDER (1er essai) écarté :
+// Gemini → 2e fournisseur (OPENCODE_BASE_URL) → Anthropic. Explicite (plutôt
+// que l'ordre des clés de CALL_PROVIDER, non garanti) car Claude/Anthropic
+// doit rester le DERNIER recours (le plus cher) — voir demande utilisateur
+// du 2026-12-04.
+const FALLBACK_PRIORITY = ["gemini", "opencode", "anthropic"];
+
+// ── Métadonnées par fournisseur (nom affiché, liens d'aide, messages FR)
+// pour respondWithApiError ci-dessus — un seul endroit à mettre à jour
+// quand un fournisseur est ajouté. Pour "opencode", les liens/messages ne
+// nomment un service précis (OpenRouter/OpenCode) que si OPENCODE_BASE_URL
+// est l'une des passerelles connues (KNOWN_OPENCODE_GATEWAYS) ; sinon message
+// générique (sinon ces liens pointeraient vers le mauvais service).
+const PROVIDER_META = {
+  gemini: {
+    name: "Gemini",
+    helpUrlBilling: "https://ai.google.dev/gemini-api/docs/rate-limits",
+    helpUrlKey: "https://aistudio.google.com/app/apikey",
+    quotaMsg: "Quota gratuit Gemini épuisé pour le moment.",
+    quotaDetails: "Le quota gratuit de votre clé GEMINI_API_KEY est atteint. Réessayez dans quelques minutes (quota renouvelé par minute/jour), ou passez à un plan payant Gemini.",
+    keyDetails: "La clé GEMINI_API_KEY de votre fichier .env est rejetée par Google. Vérifiez ou régénérez la clé sur aistudio.google.com.",
+  },
+  opencode: OPENCODE_GATEWAY ? {
+    name: OPENCODE_GATEWAY.name,
+    helpUrlBilling: OPENCODE_GATEWAY.console,
+    helpUrlKey: OPENCODE_GATEWAY.console,
+    quotaMsg: `Crédit ou quota ${OPENCODE_GATEWAY.name} épuisé pour le moment.`,
+    quotaDetails: `Le compte lié à OPENCODE_API_KEY sur ${OPENCODE_GATEWAY.name} n'a plus de crédits/quota disponible pour le modèle OPENCODE_MODEL=${OPENCODE_MODEL}. Vérifiez sur ${OPENCODE_GATEWAY.console}, ou changez OPENCODE_MODEL dans .env.`,
+    keyDetails: `La clé OPENCODE_API_KEY de votre fichier .env est rejetée par ${OPENCODE_GATEWAY.name}. Vérifiez ou régénérez la clé sur ${OPENCODE_GATEWAY.console}.`,
+  } : {
+    name: "Passerelle API (" + OPENCODE_BASE_URL + ")",
+    helpUrlBilling: OPENCODE_BASE_URL,
+    helpUrlKey: OPENCODE_BASE_URL,
+    quotaMsg: "Crédit ou quota épuisé sur la passerelle configurée (OPENCODE_BASE_URL).",
+    quotaDetails: `Le compte lié à OPENCODE_API_KEY sur ${OPENCODE_BASE_URL} n'a plus de crédits/quota disponible pour le modèle OPENCODE_MODEL=${OPENCODE_MODEL}. Vérifiez le tableau de bord de ce fournisseur.`,
+    keyDetails: `La clé OPENCODE_API_KEY de votre fichier .env est rejetée par la passerelle configurée (${OPENCODE_BASE_URL}). Vérifiez ou régénérez la clé chez ce fournisseur.`,
+  },
+  anthropic: {
+    name: "Anthropic",
+    helpUrlBilling: "https://console.anthropic.com/settings/billing",
+    helpUrlKey: "https://console.anthropic.com/settings/keys",
+    quotaMsg: "Crédit Anthropic insuffisant pour générer la codification.",
+    quotaDetails: "Votre clé API n'a plus assez de crédits. Rechargez votre compte Anthropic ou utilisez une autre clé API valide.",
+    keyDetails: "La clé ANTHROPIC_API_KEY de votre fichier .env est rejetée par Anthropic. Vérifiez ou régénérez la clé.",
+  },
+};
+
 // URL publique de SPAD Analyzer, quand PHAKTS Studio et SPAD tournent sur
 // des hôtes distincts (ex. déploiement web : studio.spad-analyzer... vs
 // spad-analyzer... — deux sous-domaines, pas juste deux ports du même
@@ -482,11 +557,20 @@ if (LLM_PROVIDER === "anthropic" && !API_KEY) {
   console.error("\n❌ ANTHROPIC_API_KEY manquante dans le fichier .env\n");
   process.exit(1);
 }
+if (LLM_PROVIDER === "opencode" && !OPENCODE_API_KEY) {
+  console.error("\n❌ OPENCODE_API_KEY manquante dans le fichier .env (LLM_PROVIDER=opencode)\n");
+  process.exit(1);
+}
 
 const client = API_KEY ? new Anthropic({ apiKey: API_KEY }) : null;
 const genAI = GEMINI_API_KEY ? new GoogleGenerativeAI(GEMINI_API_KEY) : null;
-console.log(`[LLM] Fournisseur actif : ${LLM_PROVIDER}${LLM_PROVIDER === "gemini" ? " (" + GEMINI_MODEL + ")" : ""}` +
-  (API_KEY && GEMINI_API_KEY ? " — bascule de secours vers l'autre fournisseur activée (les deux clés sont configurées)." : ""));
+const configuredProviders = ["gemini", "opencode", "anthropic"].filter(
+  (p) => (p === "gemini" && GEMINI_API_KEY) || (p === "opencode" && OPENCODE_API_KEY) || (p === "anthropic" && API_KEY)
+);
+console.log(`[LLM] Fournisseur actif : ${LLM_PROVIDER}${LLM_PROVIDER === "gemini" ? " (" + GEMINI_MODEL + ")" : LLM_PROVIDER === "opencode" ? " (" + OPENCODE_MODEL + ")" : ""}` +
+  (configuredProviders.length > 1
+    ? ` — bascule de secours activée, ordre : ${[LLM_PROVIDER, ...FALLBACK_PRIORITY.filter((p) => p !== LLM_PROVIDER)].filter((p) => configuredProviders.includes(p)).join(" → ")}.`
+    : ""));
 
 async function callGemini({ model, max_tokens, system, messages, jsonMode }) {
   const geminiModel = genAI.getGenerativeModel({
@@ -514,6 +598,49 @@ async function callGemini({ model, max_tokens, system, messages, jsonMode }) {
     usage: {
       input_tokens: usage.promptTokenCount,
       output_tokens: usage.candidatesTokenCount,
+    },
+  };
+}
+
+/**
+ * Appelle un modèle via la passerelle configurée (format OpenAI chat/completions
+ * standard — voir OPENCODE_BASE_URL, OpenRouter par défaut). `model`/
+ * `disableThinking` reçus ne sont PAS utilisés : comme callGemini, ce
+ * fournisseur a son propre modèle fixe (OPENCODE_MODEL), indépendant de
+ * PHAKTS_MODEL qui est un identifiant Claude. jsonMode n'est pas transmis à
+ * l'appel : contrairement à Gemini, les modèles tiers de la passerelle ne
+ * garantissent pas tous `response_format: json_object` (voir callAnthropic,
+ * même choix) — la sortie JSON repose sur le prompt système.
+ */
+async function callOpenCode({ max_tokens, system, messages }) {
+  const res = await fetch(`${OPENCODE_BASE_URL}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${OPENCODE_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: OPENCODE_MODEL,
+      max_tokens,
+      messages: [{ role: "system", content: system }, ...messages],
+    }),
+    signal: AbortSignal.timeout(280000), // gros questionnaires = réponses longues (voir PHAKTS_MAX_TOKENS)
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data?.error?.message || data?.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+
+  const choice = data.choices?.[0];
+  return {
+    content: [{ type: "text", text: choice?.message?.content || "" }],
+    stop_reason: choice?.finish_reason === "length" ? "max_tokens" : "end_turn",
+    usage: {
+      input_tokens: data.usage?.prompt_tokens,
+      output_tokens: data.usage?.completion_tokens,
     },
   };
 }
@@ -550,37 +677,38 @@ async function callAnthropic({ model, max_tokens, system, messages, disableThink
   return stream.finalMessage();
 }
 
-// ── Bascule automatique Anthropic ↔ Gemini ──────────────────────────────────
-// Les deux clés (ANTHROPIC_API_KEY et GEMINI_API_KEY) sont déjà configurées
-// ensemble en prod (voir mémoire project-llm-provider-phakts-studio) — avant
-// ce changement, une seule était réellement utilisée : LLM_PROVIDER ne
+// ── Bascule automatique entre fournisseurs ──────────────────────────────────
+// Les clés (ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENCODE_API_KEY) sont déjà
+// configurées ensemble en prod (voir mémoire project-llm-provider-phakts-studio)
+// — avant ce changement, une seule était réellement utilisée : LLM_PROVIDER ne
 // faisait que CHOISIR laquelle, et si celle-là tombait en rate limit/quota/
-// surcharge, l'appel échouait purement et simplement malgré l'autre clé
+// surcharge, l'appel échouait purement et simplement malgré une autre clé
 // disponible et valide juste à côté. CALL_PROVIDER route vers l'implémentation
 // réelle de chaque fournisseur ; PROVIDER_AVAILABLE reflète quelles clés sont
 // effectivement configurées (pas juste lesquelles LLM_PROVIDER voudrait).
-const CALL_PROVIDER = { anthropic: callAnthropic, gemini: callGemini };
-const PROVIDER_AVAILABLE = { anthropic: !!client, gemini: !!genAI };
+const CALL_PROVIDER = { anthropic: callAnthropic, gemini: callGemini, opencode: callOpenCode };
+const PROVIDER_AVAILABLE = { anthropic: !!client, gemini: !!genAI, opencode: !!OPENCODE_API_KEY };
 
 /**
  * Adaptateur provider-agnostique : même signature/forme de retour que
  * `client.messages.create()` (Anthropic), que le backend actif soit
- * Anthropic ou Gemini. Ça évite de dupliquer la logique de retry/parsing
- * JSON dans chacun des 4 endpoints qui codifient via LLM.
+ * Anthropic, Gemini ou OpenCode/OpenRouter. Ça évite de dupliquer la logique
+ * de retry/parsing JSON dans chacun des 4 endpoints qui codifient via LLM.
  *
  * Essaie LLM_PROVIDER en premier ; si l'appel échoue (rate limit, quota
- * épuisé, surcharge, clé invalide…) ET qu'un second fournisseur est
- * configuré, bascule automatiquement sur lui avant d'abandonner — réessayer
- * sur le MÊME fournisseur en panne ne sert à rien si l'autre, disponible,
- * peut répondre tout de suite. Si les deux échouent, l'erreur du DERNIER
- * fournisseur essayé est relancée (avec `.provider` pour que
- * respondWithApiError rapporte le bon fournisseur à l'utilisateur), car
- * c'est elle qui décrit le problème qu'il reste à résoudre.
+ * épuisé, surcharge, clé invalide…) ET qu'un autre fournisseur est
+ * configuré, bascule automatiquement sur lui (dans l'ordre FALLBACK_PRIORITY)
+ * avant d'abandonner — réessayer sur le MÊME fournisseur en panne ne sert à
+ * rien si un autre, disponible, peut répondre tout de suite. Si tous
+ * échouent, l'erreur du DERNIER fournisseur essayé est relancée (avec
+ * `.provider` et `.attempts` pour que respondWithApiError rapporte TOUS les
+ * fournisseurs ayant échoué à l'utilisateur), car c'est elle qui décrit le
+ * problème qu'il reste à résoudre.
  *
  * Retour : { content: [{type:'text', text}], stop_reason, usage:{input_tokens,output_tokens} }
  */
 async function createLLMMessage(opts) {
-  const order = [LLM_PROVIDER, ...Object.keys(CALL_PROVIDER).filter((p) => p !== LLM_PROVIDER)]
+  const order = [LLM_PROVIDER, ...FALLBACK_PRIORITY.filter((p) => p !== LLM_PROVIDER)]
     .filter((p) => PROVIDER_AVAILABLE[p]);
   let lastErr;
   const attempts = [];
