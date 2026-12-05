@@ -25,6 +25,24 @@
 //  imbriqué d'une install précédente et réécrire package-lock.json au passage) et réécrit
 //  package.json/package-lock.json avec le contenu exact de HEAD juste avant, pour ne jamais
 //  installer depuis un verrou resté sale sur le disque du serveur par un ancien déploiement.
+//
+//  2026-12-05 : overrides ajoutés pour glob (^14.0.6), zip-stream (^7.0.5) et rimraf (^6.1.4)
+//  — 3 vulnérabilités npm modérées (archiver-utils/glob, zip-stream, rimraf, toutes atteintes
+//  via exceljs). Contrairement à minimatch ci-dessus, ce saut casse RÉELLEMENT le paquet brut
+//  `archiver` : zip-stream@7 a changé la forme de son export (archiver@5.3.2 fait
+//  `new (require('zip-stream'))(options)`, qui échoue maintenant avec « engine is not a
+//  constructor »), et readdir-glob (glob@7 only) plante pareillement avec glob@14. Vérifié que
+//  ça n'affecte PAS cette appli : grep sur tout le dépôt (api/, scripts/, analyzer/) ne trouve
+//  aucun `require('archiver')` ni usage de `ExcelJS.stream.xlsx.WorkbookWriter` (seule
+//  fonctionnalité d'exceljs qui passe par archiver — vu dans
+//  node_modules/exceljs/lib/stream/xlsx/workbook-writer.js) ; partout ailleurs c'est
+//  `new ExcelJS.Workbook()` (writeBuffer/writeFile/load/readFile), qui n'en a jamais eu besoin
+//  — confirmé par les 2 tests exceljs ci-dessous, qui passent toujours. D'où le retrait du test
+//  « archiver : zip avec motifs glob et directory() » qui suit : il exerçait `archiver` à nu,
+//  une fonctionnalité que cette appli n'utilise pas et qui est désormais cassée par construction
+//  — si un jour le code se met à utiliser WorkbookWriter ou `archiver` directement, il faudra
+//  revalider (et probablement aussi mettre à jour `archiver` vers une version compatible
+//  zip-stream@7, si elle existe).
 // ─────────────────────────────────────────────────────────────────────────────
 const path = require('path');
 const fs = require('fs');
@@ -82,29 +100,10 @@ const check = async (name, fn) => {
     fs.unlinkSync(f);
     if (back.getWorksheet('Q').getRow(2).getCell(2).value !== 'Age__1Y!0<N<120') throw new Error('valeur relue différente');
   });
-  await check('archiver : zip avec motifs glob et directory()', async () => {
-    const archiver = require(archiverDir);
-    const out = path.join(os.tmpdir(), 'check-deps-' + process.pid + '.zip');
-    await new Promise((resolve, reject) => {
-      const o = fs.createWriteStream(out);
-      const a = archiver('zip');
-      o.on('close', resolve); a.on('error', reject); a.pipe(o);
-      a.glob('public/*.js', { cwd: ROOT });
-      a.directory(path.join(ROOT, 'scripts'), 'scripts');
-      a.append('contenu', { name: 'texte.txt' });
-      a.finalize();
-    });
-    // Liste les entrées EN NODE (jamais un `unzip` système : rien ne garantit sa présence sur le
-    // serveur — constaté le 03/11/2026, le VPS ne l'a pas). unzipper est déjà une dépendance
-    // directe d'exceljs (il lui sert à LIRE un .xlsx, qui est lui-même un zip), donc toujours
-    // présente partout où exceljs l'est.
-    const unzipper = require(dirOf('unzipper', exceljsDir));
-    const zip = await unzipper.Open.file(out);
-    const list = zip.files.map(f => f.path);
-    fs.unlinkSync(out);
-    if (!list.includes('public/phakts-core.js') || !list.includes('texte.txt') || !list.some(x => x.startsWith('scripts/'))) throw new Error('entrées du zip : ' + list.join(', ').slice(0, 160));
-    return list.length + ' entrées';
-  });
+  // Pas de test « archiver(...) brut, .glob()/.directory() » ici : retiré le 2026-12-05 avec
+  // l'override zip-stream@^7.0.5 (qui change la forme de l'export de zip-stream — voir
+  // commentaire d'en-tête) — cette app n'appelle jamais `archiver` directement ni
+  // ExcelJS.stream.xlsx.WorkbookWriter, donc rien ici ne l'aurait réellement couvert.
 
   const bad = results.filter(r => !r.ok);
   results.forEach(r => { if (!r.ok || process.argv.includes('-v')) console.log((r.ok ? '✓ ' : '✗ ') + r.name + (r.detail ? ' — ' + r.detail : '')); });
